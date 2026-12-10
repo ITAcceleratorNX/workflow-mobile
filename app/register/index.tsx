@@ -6,6 +6,7 @@ import {
   createRegistrationRequest,
   sendVerificationCode,
   verifyCode,
+  REGISTRATION_PHONE_CONFLICT,
   formatPhone,
   PHONE_REGEX,
   REGISTRATION_ROLES,
@@ -15,6 +16,7 @@ import {
   type ServiceCategory,
   type Company,
   type CreateRegistrationRequestBody,
+  type VerificationResult,
 } from '@/lib';
 import {
   Button,
@@ -64,6 +66,29 @@ export default function RegisterScreen() {
   /** Шаг, с которого пользователь продолжил без SMS (запрос подтвердит Администратор). */
   const [smsSkippedFrom, setSmsSkippedFrom] = useState<1 | 2 | null>(null);
   const smsSkipped = smsSkippedFrom != null;
+  /** Номер занят (409): пользователь уже есть или заявка ждёт решения — без SMS продолжать нельзя. */
+  const [phoneConflict, setPhoneConflict] = useState<'user_exists' | 'request_pending' | null>(null);
+
+  /** Разбирает неудачную отправку кода: 409 по номеру — отдельное состояние, иначе можно продолжить без SMS. */
+  const applySendCodeFailure = useCallback((result: VerificationResult, fallback: string) => {
+    const { code, message } = result;
+    if (code === REGISTRATION_PHONE_CONFLICT.USER_EXISTS) {
+      setPhoneConflict('user_exists');
+      setSmsSendFailed(false);
+      setFormErrors('Этот номер уже зарегистрирован. Войдите или восстановите пароль.');
+      return;
+    }
+    if (code === REGISTRATION_PHONE_CONFLICT.REQUEST_PENDING) {
+      setPhoneConflict('request_pending');
+      setSmsSendFailed(false);
+      setFormErrors('Заявка на регистрацию с этим номером уже отправлена и ждёт подтверждения Администратора.');
+      return;
+    }
+    setPhoneConflict(null);
+    // Прочий 409 по номеру (код неизвестен) — без SMS запрос тоже не пройдёт.
+    setSmsSendFailed(!result.phoneConflict);
+    setFormErrors(message ?? fallback);
+  }, []);
 
   useEffect(() => {
     getOffices().then(setOffices);
@@ -90,6 +115,7 @@ export default function RegisterScreen() {
     setVerificationCode('');
     setSmsSendFailed(false);
     setSmsSkippedFrom(null);
+    setPhoneConflict(null);
   }, []);
 
   const goToStep2AndSendCode = useCallback(async () => {
@@ -107,14 +133,13 @@ export default function RegisterScreen() {
     setIsSendingCode(false);
     if (result.success) {
       setSmsSendFailed(false);
+      setPhoneConflict(null);
       setCountdown(60);
       setStep(2);
     } else {
-      // Номер занят (пользователь или запрос в ожидании) — без SMS запрос тоже не пройдёт.
-      setSmsSendFailed(!result.phoneConflict);
-      setFormErrors(result.message ?? 'Ошибка при отправке SMS. Попробуйте позже.');
+      applySendCodeFailure(result, 'Ошибка при отправке SMS. Попробуйте позже.');
     }
-  }, [formData.phone]);
+  }, [formData.phone, applySendCodeFailure]);
 
   /**
    * SMS не приходит: шаг кода пропускается, запрос уходит Администратору,
@@ -148,10 +173,9 @@ export default function RegisterScreen() {
       setSmsSendFailed(false);
       setCountdown(60);
     } else {
-      setSmsSendFailed(!result.phoneConflict);
-      setFormErrors(result.message ?? 'Ошибка при отправке SMS.');
+      applySendCodeFailure(result, 'Ошибка при отправке SMS.');
     }
-  }, [formData.phone, isSendingCode, countdown]);
+  }, [formData.phone, isSendingCode, countdown, applySendCodeFailure]);
 
   const handleSubmit = useCallback(async () => {
     if (formData.role !== 'client' && formData.role !== 'executor') {
@@ -392,7 +416,17 @@ export default function RegisterScreen() {
                 onPress={goToStep2AndSendCode}
                 disabled={!step1Valid || isSendingCode}
               />
-              {smsSendFailed ? (
+              {phoneConflict === 'user_exists' ? (
+                <>
+                  <Button title="Войти" onPress={() => router.replace('/login')} variant="secondary" />
+                  <Button
+                    title="Восстановить пароль"
+                    onPress={() => router.push({ pathname: '/reset-password', params: { phone: formData.phone } })}
+                    variant="ghost"
+                  />
+                </>
+              ) : null}
+              {smsSendFailed && !phoneConflict ? (
                 <Button
                   title="Продолжить без SMS"
                   onPress={() => handleSkipSms(1)}
@@ -442,7 +476,7 @@ export default function RegisterScreen() {
                 variant="secondary"
                 disabled={isSendingCode || countdown > 0}
               />
-              {!isSendingCode && countdown === 0 ? (
+              {!isSendingCode && countdown === 0 && !phoneConflict ? (
                 <Button
                   title="Не приходит SMS? Отправить без SMS"
                   onPress={() => handleSkipSms(2)}

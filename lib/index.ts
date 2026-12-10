@@ -23,6 +23,7 @@ export {
   loginWithPhone,
   getCurrentUser,
   resetPassword,
+  REGISTRATION_PHONE_CONFLICT,
   type VerificationPurpose,
   type VerificationResult,
   type LoginResponse,
