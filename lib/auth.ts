@@ -12,7 +12,15 @@ export interface VerificationResult {
    * запрос, ожидающий решения. Дело не в доставке SMS, «без SMS» запрос тоже не пройдёт.
    */
   phoneConflict?: boolean;
+  /** Машинный код ошибки бэкенда, например PHONE_ALREADY_REGISTERED. */
+  code?: string;
 }
+
+/** Коды 409 при регистрации: номер занят — отправлять запрос без SMS бессмысленно. */
+export const REGISTRATION_PHONE_CONFLICT = {
+  USER_EXISTS: 'PHONE_ALREADY_REGISTERED',
+  REQUEST_PENDING: 'REGISTRATION_REQUEST_PENDING',
+} as const;
 
 export interface LoginResponse {
   token: string;
@@ -99,7 +107,13 @@ export async function sendVerificationCode(
       (data as { details?: { message?: string }[] })?.details?.[0]?.message ||
       (data as { message?: string })?.message ||
       'Ошибка при отправке SMS';
-    return { success: false, message, phoneConflict: res.status === 409 };
+    const code = (data as { code?: unknown })?.code;
+    return {
+      success: false,
+      message,
+      phoneConflict: res.status === 409,
+      ...(typeof code === 'string' ? { code } : {}),
+    };
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Ошибка при отправке SMS';
     return { success: false, message };

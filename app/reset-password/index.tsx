@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -24,6 +24,8 @@ type Step = 1 | 2 | 3 | 4;
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ phone?: string }>();
+  const initialPhone = typeof params.phone === 'string' && PHONE_REGEX.test(params.phone) ? params.phone : '';
   const insets = useSafeAreaInsets();
   const text = useThemeColor({}, 'text');
   const textMuted = useThemeColor({}, 'textMuted');
@@ -33,8 +35,8 @@ export default function ResetPasswordScreen() {
   const onPrimary = useThemeColor({}, 'onPrimary');
 
   const [step, setStep] = useState<Step>(1);
-  const [phone, setPhone] = useState('');
-  const phoneRef = useRef('');
+  const [phone, setPhone] = useState(initialPhone);
+  const phoneRef = useRef(initialPhone);
   const [verificationCode, setVerificationCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
