@@ -427,12 +427,17 @@ export default function RegisterScreen() {
                 </>
               ) : null}
               {smsSendFailed && !phoneConflict ? (
-                <Button
-                  title="Продолжить без SMS"
-                  onPress={() => handleSkipSms(1)}
-                  variant="ghost"
-                  disabled={!step1Valid}
-                />
+                <>
+                  <ThemedText style={[styles.smsHint, { color: textMuted }]}>
+                    Можно продолжить без кода из SMS — администратор сам проверит данные и подтвердит регистрацию.
+                  </ThemedText>
+                  <Button
+                    title="Продолжить без кода"
+                    onPress={() => handleSkipSms(1)}
+                    variant="ghost"
+                    disabled={!step1Valid}
+                  />
+                </>
               ) : null}
             </View>
           )}
@@ -477,11 +482,16 @@ export default function RegisterScreen() {
                 disabled={isSendingCode || countdown > 0}
               />
               {!isSendingCode && countdown === 0 && !phoneConflict ? (
-                <Button
-                  title="Не приходит SMS? Отправить без SMS"
-                  onPress={() => handleSkipSms(2)}
-                  variant="ghost"
-                />
+                <>
+                  <ThemedText style={[styles.smsHint, { color: textMuted }]}>
+                    SMS не пришла? Продолжите без кода — администратор сам проверит данные и подтвердит регистрацию.
+                  </ThemedText>
+                  <Button
+                    title="Продолжить без кода"
+                    onPress={() => handleSkipSms(2)}
+                    variant="ghost"
+                  />
+                </>
               ) : null}
               <Button
                 title="Назад"
@@ -499,7 +509,7 @@ export default function RegisterScreen() {
             <View style={styles.form}>
               {smsSkipped ? (
                 <ThemedText style={[styles.smsHint, { color: textMuted }]}>
-                  Запрос будет отправлен без SMS-подтверждения. Его подтвердит администратор.
+                  Код из SMS не нужен: после отправки заявки администратор сам проверит данные и подтвердит регистрацию.
                 </ThemedText>
               ) : null}
               <TextInput
