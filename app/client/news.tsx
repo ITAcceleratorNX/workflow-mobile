@@ -19,7 +19,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ClientSurveyCard } from '@/components/surveys/client-survey-card';
 import { useNewsFeed } from '@/hooks/use-news-feed';
 import { useThemeColor } from '@/hooks/use-theme-color';
-import { NETWORK_FAILURE_MESSAGE } from '@/lib/api-errors';
+import { connectionHint } from '@/lib/api-errors';
 import { getNewsAll } from '@/lib/news-api';
 import type { NewsDisplayItem } from '@/lib/news-api';
 import { emptyReactionCounts } from '@/lib/news-reactions';
@@ -282,8 +282,7 @@ export default function NewsScreen() {
           <EmptyState
             icon="error-outline"
             title="Не удалось загрузить новости"
-            // Без сети подсказываем, что делать; технический текст сервера клиенту не нужен.
-            description={newsError === NETWORK_FAILURE_MESSAGE ? newsError : undefined}
+            description={connectionHint(newsError)}
             action={<Button title="Повторить" onPress={() => void reloadNews()} size="compact" variant="outline" />}
           />
         </View>

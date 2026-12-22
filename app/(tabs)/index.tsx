@@ -19,12 +19,14 @@ import { useThemeColor } from '@/hooks/use-theme-color';
 import { TasksSection } from '@/components/tasks/TasksSection';
 import { HomeTasksSection } from '@/components/tasks/HomeTasksSection';
 import { HomeNewsCard } from '@/components/news/HomeNewsCard';
+import { HomeNewsNotice } from '@/components/news/HomeNewsNotice';
 import { useCurrentTaskDay } from '@/hooks/use-current-task-day';
 import { useNewsFeed } from '@/hooks/use-news-feed';
 import { formatDayTitle } from '@/lib/task-due';
 import { useAuthStore } from '@/stores/auth-store';
 import { useUserTasksInvalidateStore } from '@/stores/user-tasks-invalidate-store';
 
+import { connectionHint } from '@/lib/api-errors';
 import { getNewsMain } from '@/lib/news-api';
 import type { NewsReactionCounts, NewsReactionKind } from '@/lib/news-reactions';
 import { NewSurveyHomeCard } from '@/components/surveys/new-survey-home-card';
@@ -734,14 +736,11 @@ function ClientDashboardContent() {
               {[0, 1].map((item) => <View key={item} style={[styles.newsSkeleton, { backgroundColor: cardBg, borderColor: border }]} />)}
             </View>
           ) : newsError ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Повторить загрузку новостей"
-              onPress={() => void refreshNews()}
-              style={styles.newsRetry}
-            >
-              <MaterialIcons name="refresh" size={22} color={primary} />
-            </Pressable>
+            <HomeNewsNotice
+              title="Не удалось загрузить новости"
+              description={connectionHint(newsError)}
+              onRetry={() => void refreshNews()}
+            />
           ) : insightItems.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.insightsScroll}>
               {insightItems.slice(0, 5).map((item) => (
@@ -754,7 +753,9 @@ function ClientDashboardContent() {
                 />
               ))}
             </ScrollView>
-          ) : null}
+          ) : (
+            <HomeNewsNotice title="Новостей пока нет" description="Когда появятся новости, мы покажем их здесь" />
+          )}
         </View>
       </ScrollView>
       </PullToRefresh>
@@ -873,7 +874,6 @@ const styles = StyleSheet.create({
   newsViewAllText: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
   newsLoadingRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 16 },
   newsSkeleton: { width: Math.max(252, width - 88), height: 104, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
-  newsRetry: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', marginHorizontal: 16 },
   // Tasks
   tasksHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   viewAllLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
