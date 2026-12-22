@@ -20,13 +20,12 @@ import { TasksSection } from '@/components/tasks/TasksSection';
 import { HomeTasksSection } from '@/components/tasks/HomeTasksSection';
 import { HomeNewsCard } from '@/components/news/HomeNewsCard';
 import { useCurrentTaskDay } from '@/hooks/use-current-task-day';
-import { useAsyncResource } from '@/hooks/use-async-resource';
+import { useNewsFeed } from '@/hooks/use-news-feed';
 import { formatDayTitle } from '@/lib/task-due';
 import { useAuthStore } from '@/stores/auth-store';
 import { useUserTasksInvalidateStore } from '@/stores/user-tasks-invalidate-store';
 
 import { getNewsMain } from '@/lib/news-api';
-import type { NewsDisplayItem } from '@/lib/news-api';
 import type { NewsReactionCounts, NewsReactionKind } from '@/lib/news-reactions';
 import { NewSurveyHomeCard } from '@/components/surveys/new-survey-home-card';
 import { surveysApi } from '@/lib/surveys-api';
@@ -570,18 +569,13 @@ function ClientDashboardContent() {
   const [refreshing, setRefreshing] = useState(false);
   const bumpTasks = useUserTasksInvalidateStore((s) => s.bump);
   const insightToken = useAuthStore((s) => s.token);
-  const loadNews = useCallback(async () => {
-    const result = await getNewsMain();
-    if (!result.ok) throw new Error(result.error);
-    return result.data;
-  }, []);
   const {
     data: insightItems,
     setData: setInsightItems,
     loading: newsLoading,
     error: newsError,
     refresh: refreshNews,
-  } = useAsyncResource<NewsDisplayItem[]>(loadNews, [], true, insightToken);
+  } = useNewsFeed(getNewsMain);
   const canReactInsights =
     typeof insightToken === 'string' && insightToken.length > 0 && insightToken !== 'guest-demo';
 
