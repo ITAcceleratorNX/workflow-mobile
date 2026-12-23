@@ -76,3 +76,11 @@ export async function signOut(): Promise<void> {
 export function fetchWithSession(url: string, init: RequestInit, token: string | null): Promise<Response> {
   return session.send(url, init, token);
 }
+
+/**
+ * Те же вход и организация — для файла, который скачивает сама система, мимо `fetchWithSession`. null — никто не вошёл.
+ */
+export async function downloadHeaders(): Promise<Record<string, string> | null> {
+  const token = await getAccessToken();
+  return token ? { ...workspaceHeaders(useAuthStore.getState().workspace), Authorization: `Bearer ${token}` } : null;
+}

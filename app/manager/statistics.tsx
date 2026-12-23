@@ -4,14 +4,13 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as FileSystem from 'expo-file-system/legacy';
 
 import { PageLoader, PullToRefresh, ScreenHeader, StatRow } from '@/components/ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useThemeColor } from '@/hooks/use-theme-color';
-import { config } from '@/lib/config';
-import { getAccessToken } from '@/lib/session';
+import { exportAnalytics } from '@/lib/analytics-export';
+import type { AnalyticsFormat } from '@/lib/analytics-export-core';
 import { useToast } from '@/context/toast-context';
 import {
   getManagerStats,
@@ -101,29 +100,14 @@ export default function ManagerStatisticsScreen() {
   }, [activeTab, load, loadAnalytics]);
 
   const handleExport = useCallback(
-    async (format: 'xlsx' | 'pbix') => {
+    async (format: AnalyticsFormat) => {
+      const file = await exportAnalytics(format);
+      if (!file) return;
+      if (!file.ok) {
+        showToast({ title: 'Ошибка', description: file.error, variant: 'error' });
+        return;
+      }
       try {
-        // Токен из стора мог истечь: берём продлённый.
-        const accessToken = await getAccessToken();
-        if (!accessToken) {
-          showToast({ title: 'Ошибка', description: 'Не найден токен авторизации. Войдите в систему ещё раз.', variant: 'error' });
-          return;
-        }
-
-        const url = `${config.apiBaseUrl}/analytics/export?format=${format}`;
-        const fileUri = `${FileSystem.cacheDirectory}analytics.${format}`;
-
-        const result = await FileSystem.downloadAsync(url, fileUri, {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        });
-
-        if (!result || !result.uri) {
-          showToast({ title: 'Ошибка', description: 'Не удалось скачать файл.', variant: 'error' });
-          return;
-        }
-
         let Sharing: typeof import('expo-sharing') | null = null;
         try {
 
@@ -133,17 +117,17 @@ export default function ManagerStatisticsScreen() {
         }
 
         if (!Sharing) {
-          showToast({ title: 'Файл сохранён', description: result.uri, variant: 'success', duration: 6000 });
+          showToast({ title: 'Файл сохранён', description: file.uri, variant: 'success', duration: 6000 });
           return;
         }
 
         const canShare = await Sharing.isAvailableAsync();
         if (!canShare) {
-          showToast({ title: 'Файл сохранён', description: result.uri, variant: 'success', duration: 6000 });
+          showToast({ title: 'Файл сохранён', description: file.uri, variant: 'success', duration: 6000 });
           return;
         }
 
-        await Sharing.shareAsync(result.uri);
+        await Sharing.shareAsync(file.uri);
       } catch (e) {
         console.error('Export analytics error', e);
         showToast({ title: 'Ошибка', description: 'Не удалось экспортировать файл. Попробуйте ещё раз.', variant: 'error' });

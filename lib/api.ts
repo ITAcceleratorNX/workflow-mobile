@@ -1,5 +1,6 @@
 import { failureFromResponse, networkFailure, type RequestFailure } from '@/lib/api-errors';
 import { formatExecutorSpecialty } from '@/constants/requests';
+import type { BookingTicket } from '@/lib/booking-qr';
 import { config } from '@/lib/config';
 import { readExecutorOfficeAccess, type ExecutorOfficeAccess } from '@/lib/executor-office-access';
 import { formDataFile } from '@/lib/form-data-file';
@@ -2292,6 +2293,10 @@ export interface MeetingRoomBooking {
   client?: { id: number; full_name?: string | null; phone?: string | null; role?: string | null } | null;
   /** Пожелания к подготовке переговорной (необязательно). */
   comment?: string | null;
+  /** Остаток столов: его уменьшает скан QR. */
+  tables_remaining?: number | null;
+  /** Токен для QR и ссылки гостю: сервис отдаёт его только автору брони. */
+  public_token?: string;
 }
 
 export interface RoomAvailabilitySlot {
@@ -2314,25 +2319,17 @@ export interface ScanBookingQrResponse {
 }
 
 export async function scanBookingQRCode(
-  bookingId: number
+  ticket: BookingTicket
 ): Promise<{ ok: true; data: ScanBookingQrResponse } | { ok: false; error: string }> {
   const result = await request<ScanBookingQrResponse>('/meeting-room-bookings/scan-qr', {
     method: 'POST',
-    body: JSON.stringify({ bookingId }),
+    body: JSON.stringify(ticket),
   });
   if (result.ok) return { ok: true, data: result.data };
   return { ok: false, error: result.error };
 }
 
-export async function getPublicBooking(
-  bookingId: number
-): Promise<{ ok: true; data: MeetingRoomBooking } | { ok: false; error: string }> {
-  const result = await request<MeetingRoomBooking>(`/meeting-room-bookings/${bookingId}/public`);
-  if (result.ok) return { ok: true, data: result.data };
-  return { ok: false, error: result.error };
-}
-
-/** Карточка брони для вошедшего (переход из push): доступ по роли и офису проверяет сервер. */
+/** Карточка брони для вошедшего: доступ по роли и офису проверяет сервер. Автору он отвечает вместе с токеном для QR. */
 export async function getBooking(
   bookingId: number
 ): Promise<{ ok: true; data: MeetingRoomBooking } | { ok: false; error: string; status?: number }> {

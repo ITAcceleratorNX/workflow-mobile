@@ -30,8 +30,11 @@ describe('workspace', () => {
     const direct = ['lib/auth.ts', 'lib/session-core.ts', 'lib/session.ts'];
     const sources = sourcesOf('app', 'components', 'context', 'hooks', 'lib', 'modules', 'stores', 'utils', 'widgets');
     assert.ok(sources.length > 300, String(sources.length));
-    const sending = sources.filter((path) => /\bfetch\(|XMLHttpRequest|axios/.test(readFileSync(join(root, path), 'utf8')));
-    assert.deepEqual(sending.sort(), direct);
+    const using = (call: RegExp) => sources.filter((path) => call.test(readFileSync(join(root, path), 'utf8'))).sort();
+    assert.deepEqual(using(/\bfetch\(|XMLHttpRequest|axios/), direct);
+    // Файл скачивает сама система: вход и организацию ей называет downloadHeaders.
+    assert.deepEqual(using(/downloadAsync|uploadAsync|createDownloadResumable|createUploadTask|downloadFileAsync/), ['lib/analytics-export.ts']);
+    assert.match(readFileSync(join(root, 'lib/analytics-export.ts'), 'utf8'), /headers: downloadHeaders,/);
   });
 
   it('gives the manager the administrator sections in the panel, and no own office in another organization', () => {
