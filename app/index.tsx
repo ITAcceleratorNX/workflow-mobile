@@ -4,6 +4,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { launchEnded } from '@/lib/launch';
 import { resolveRequestDeepLink } from '@/lib/shareRequest';
 import { canOpenWidgetDestination, isWidgetAppHref } from '@/lib/widgets/model';
 import { openAppHref, rememberWidgetUrl } from '@/lib/widgets/navigation';
@@ -37,7 +38,7 @@ export default function IndexScreen() {
     let active = true;
     Linking.getInitialURL()
       .then(async (url) => {
-        if (!active || !url) return;
+        if (!active || !url || launchEnded()) return;
         if (rememberWidgetUrl(url)) return;
         const parsed = await resolveRequestDeepLink(url);
         if (active && parsed) setInitialRequestId(parsed.requestId);

@@ -13,8 +13,10 @@ export interface SessionStore {
   /** refreshToken === null — вход до появления сессий (старый токен без продления). */
   read(): { token: string | null; refreshToken: string | null };
   save(tokens: SessionTokens): void;
-  /** Сервер завершил сессию: выйти из аккаунта. */
-  end(): void;
+  /** Сервер завершил сессию: выйти из аккаунта. `answer` — тело его ответа, в нём может быть причина. */
+  end(answer: unknown): void;
+  /** Вошли по временному паролю: пока его не сменят, сервер отвечает отказом на всё остальное. */
+  requirePasswordChange(): void;
 }
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -53,17 +55,26 @@ export function isSessionToken(token: string): boolean {
   return claimsOf(token)?.sid != null;
 }
 
-type Exchange = { kind: 'renewed'; tokens: SessionTokens } | { kind: 'ended' } | { kind: 'unavailable' };
+type Exchange = { kind: 'renewed'; tokens: SessionTokens } | { kind: 'ended'; answer: unknown } | { kind: 'unavailable' };
+
+/** Машинный код отказа. Тело читает копия ответа: сам ответ разберёт тот, кто послал запрос. */
+async function refusalCode(res: Response): Promise<unknown> {
+  const body: unknown = await res.clone().json().catch(() => null);
+  return typeof body === 'object' && body !== null && 'code' in body ? body.code : undefined;
+}
 
 export function createSession({
   apiBaseUrl,
   store,
   fetch,
+  requestHeaders = () => ({}),
   now = Date.now,
 }: {
   apiBaseUrl: string;
   store: SessionStore;
   fetch: FetchLike;
+  /** Заголовки, общие для всех запросов к API: выбранная организация. */
+  requestHeaders?: () => Record<string, string>;
   now?: () => number;
 }) {
   let inFlight: Promise<RenewOutcome> | null = null;
@@ -80,7 +91,7 @@ export function createSession({
     } catch {
       return { kind: 'unavailable' };
     }
-    if (res.status === 401) return { kind: 'ended' };
+    if (res.status === 401) return { kind: 'ended', answer: await res.json().catch(() => null) };
     if (!res.ok) return { kind: 'unavailable' };
     const data = (await res.json().catch(() => ({}))) as { token?: unknown; refresh_token?: unknown };
     if (typeof data.token !== 'string' || typeof data.refresh_token !== 'string') return { kind: 'unavailable' };
@@ -106,8 +117,9 @@ export function createSession({
         store.save(result.tokens);
         return { kind: 'renewed', token: result.tokens.token };
       }
-      if (result.kind === 'ended' && stillOurs) store.end();
-      return result;
+      if (result.kind === 'unavailable') return result;
+      if (stillOurs) store.end(result.answer);
+      return { kind: 'ended' };
     })().finally(() => {
       inFlight = null;
     });
@@ -142,6 +154,29 @@ export function createSession({
     return { token: null, ended: outcome.kind === 'ended' };
   }
 
+  /**
+   * Запрос к API с access-токеном `token`; null — без входа. На 401 продлевает сессию и повторяет запрос один раз.
+   * Сеть не дала продлить — бросает ошибку, как при сбое сети; сессия завершена — отдаёт ответ 401.
+   */
+  async function send(url: string, init: RequestInit, token: string | null): Promise<Response> {
+    // Повтор уходит в ту же организацию, что и первый запрос, даже если выбор успели сменить.
+    const headers = { ...(init.headers as Record<string, string>), ...requestHeaders() };
+    const attempt = async (bearer: string | null) => {
+      const res = await fetch(url, { ...init, headers: bearer ? { ...headers, Authorization: `Bearer ${bearer}` } : headers });
+      const passwordRefusal = res.status === 403 && (await refusalCode(res)) === 'PASSWORD_CHANGE_REQUIRED';
+      // Пароль могли сменить, пока ответ шёл: отказ прежнему токену уже ничего не значит.
+      if (passwordRefusal && store.read().token === bearer) store.requirePasswordChange();
+      return res;
+    };
+
+    const res = await attempt(token);
+    if (res.status !== 401 || !token) return res;
+    const renewed = await afterUnauthorized(token);
+    if (renewed.token) return attempt(renewed.token);
+    if (renewed.ended) return res;
+    throw new Error('Не удалось продлить сессию');
+  }
+
   /** Выход: сервер завершает сессию. Ошибка сети выходу на устройстве не мешает. */
   async function signOutOnServer(refreshToken: string | null): Promise<void> {
     if (!refreshToken) return;
@@ -156,5 +191,5 @@ export function createSession({
     }
   }
 
-  return { renew, accessToken, afterUnauthorized, signOutOnServer };
+  return { renew, accessToken, afterUnauthorized, send, signOutOnServer };
 }

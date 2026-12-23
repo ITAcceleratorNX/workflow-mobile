@@ -10,18 +10,25 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AccessSuspended } from '@/components/auth/access-suspended';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, TextInput } from '@/components/ui';
 import { FontSizes, LineHeights, Spacing } from '@/constants/theme';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { formatPhone, PHONE_REGEX } from '@/lib';
-import { getCurrentUser, loginWithPhone } from '@/lib/auth';
+import { AccessSuspendedError, getCurrentUser, loginWithPhone } from '@/lib/auth';
 import { consumePostAuthHref, openAppHref } from '@/lib/widgets/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { useDeepLinkStore } from '@/stores/deep-link-store';
 
 export default function LoginScreen() {
+  const suspension = useAuthStore((state) => state.suspension);
+  const dismissSuspension = useAuthStore((state) => state.dismissSuspension);
+  return suspension ? <AccessSuspended suspension={suspension} onClose={dismissSuspension} /> : <LoginForm />;
+}
+
+function LoginForm() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const setAuth = useAuthStore((state) => state.setAuth);
@@ -69,10 +76,17 @@ export default function LoginScreen() {
       const role = authData.role ?? 'client';
 
       setAuth(authData.token, role, user, authData.refresh_token ?? null);
+      // Вошли по временному паролю: дальше ведёт TemporaryPasswordGate, он же потом откроет отложенный переход.
+      if (user.must_change_password) return;
+
       const next = consumePostAuthHref('/(tabs)');
       if (next === '/(tabs)') router.replace('/(tabs)');
       else openAppHref(router, String(next));
     } catch (error) {
+      if (error instanceof AccessSuspendedError) {
+        useAuthStore.getState().suspend(error.suspension);
+        return;
+      }
       setFormError(
         error instanceof Error ? error.message : 'Произошла ошибка при входе. Попробуйте позже.'
       );

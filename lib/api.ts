@@ -4,7 +4,7 @@ import { config } from '@/lib/config';
 import { readExecutorOfficeAccess, type ExecutorOfficeAccess } from '@/lib/executor-office-access';
 import { formDataFile } from '@/lib/form-data-file';
 import { isRequestStateMutation, notifyRequestStateChanged } from '@/lib/request-action-count';
-import { fetchWithSession, getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken, sessionEndedMessage } from '@/lib/session';
 
 const { apiBaseUrl } = config;
 
@@ -132,7 +132,7 @@ export async function request<T>(
   try {
     console.log(`[API] ${init.method || 'GET'} ${path}`, { hasToken: !!token });
     // Access-токен истёк — fetchWithSession продлит сессию и повторит запрос.
-    const res = token ? await fetchWithSession(url, { ...init, headers }, token) : await fetch(url, { ...init, headers });
+    const res = await fetchWithSession(url, { ...init, headers }, token);
     // Заявка сдвинулась по маршруту — бейдж «Заявки» перечитывает число.
     if (res.ok && isRequestStateMutation(init.method, path)) notifyRequestStateChanged();
     if (res.status === 204) return { ok: true, data: undefined as T };
@@ -144,7 +144,7 @@ export async function request<T>(
         console.error(`[API Error] ${path}:`, res.status, data);
       }
       if (res.status === 401) {
-        return { ok: false, error: 'Сессия истекла. Войдите снова.', status: 401 };
+        return { ok: false, error: sessionEndedMessage(), status: 401 };
       }
       return failureFromResponse(res.status, data, res.headers.get('Retry-After'));
     }
@@ -165,14 +165,12 @@ async function requestFormData<T>(
   const url = `${apiBaseUrl}${path}`;
   const token = await getAccessToken();
   try {
-    const res = token
-      ? await fetchWithSession(url, { method, body: formData }, token)
-      : await fetch(url, { method, body: formData });
+    const res = await fetchWithSession(url, { method, body: formData }, token);
     if (res.status === 204) return { ok: true, data: undefined as T };
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (res.status === 401) {
-        return { ok: false, error: 'Сессия истекла. Войдите снова.' };
+        return { ok: false, error: sessionEndedMessage() };
       }
       const error =
         (data as { error?: string })?.error ||
@@ -1358,7 +1356,7 @@ export async function uploadRequestPhotos(
   try {
     const url = `${config.apiBaseUrl}/request-photos/${groupId}/photos`;
     const init: RequestInit = { method: 'POST', body: formData };
-    const res = token ? await fetchWithSession(url, init, token) : await fetch(url, init);
+    const res = await fetchWithSession(url, init, token);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const err =
@@ -1439,7 +1437,7 @@ export async function assignExecutorsToRequest(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ executors }),
     };
-    const res = token ? await fetchWithSession(url, init, token) : await fetch(url, init);
+    const res = await fetchWithSession(url, init, token);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const details = (data as { details?: { field?: string; message?: string }[] })?.details;
@@ -1482,7 +1480,7 @@ export async function createRequestGroup(
   try {
     const url = `${config.apiBaseUrl}/request-groups`;
     const init: RequestInit = { method: 'POST', body: formData };
-    const res = token ? await fetchWithSession(url, init, token) : await fetch(url, init);
+    const res = await fetchWithSession(url, init, token);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err =

@@ -9,7 +9,7 @@ import * as TaskManager from 'expo-task-manager';
 
 import { config } from '@/lib/config';
 import { fetchStepsTodayFromPedometer, parsePersisted } from '@/lib/background-sync-utils';
-import { getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken } from '@/lib/session';
 
 const BACKGROUND_STEPS_TASK = 'background-steps-sync';
 
@@ -32,19 +32,16 @@ async function syncStepsToServerBackground(payload: {
   stepsNotificationsEnabled: boolean;
 }): Promise<boolean> {
   const url = `${config.apiBaseUrl}/steps/sync`;
-  const res = await fetch(url, {
+  const res = await fetchWithSession(url, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${payload.token}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       stepsToday: payload.stepsToday,
       goalSteps: payload.goalSteps,
       noActivityIntervalHours: payload.noActivityIntervalHours,
       stepsNotificationsEnabled: payload.stepsNotificationsEnabled,
     }),
-  });
+  }, payload.token);
   return res.ok;
 }
 

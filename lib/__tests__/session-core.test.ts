@@ -17,6 +17,8 @@ function setup(initial: { token: string | null; refreshToken: string | null }, r
   let state = { ...initial };
   const calls: { url: string; body: unknown; auth?: string }[] = [];
   let ended = 0;
+  let endedWith: unknown;
+  let passwordChanges = 0;
   const session = createSession({
     apiBaseUrl: 'https://api.test',
     now: () => NOW,
@@ -25,9 +27,13 @@ function setup(initial: { token: string | null; refreshToken: string | null }, r
       save: (tokens: SessionTokens) => {
         state = { ...tokens };
       },
-      end: () => {
+      end: (answer) => {
         ended += 1;
+        endedWith = answer;
         state = { token: null, refreshToken: null };
+      },
+      requirePasswordChange: () => {
+        passwordChanges += 1;
       },
     },
     fetch: async (url, init) => {
@@ -36,7 +42,15 @@ function setup(initial: { token: string | null; refreshToken: string | null }, r
       return respond(url, init);
     },
   });
-  return { session, calls, state: () => state, ended: () => ended, set: (next: typeof state) => (state = next) };
+  return {
+    session,
+    calls,
+    state: () => state,
+    ended: () => ended,
+    endedWith: () => endedWith,
+    passwordChanges: () => passwordChanges,
+    set: (next: typeof state) => (state = next),
+  };
 }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -96,6 +110,17 @@ describe('session renewal', () => {
     assert.equal(await t.session.accessToken(), null);
   });
 
+  it('passes on why the server ended the session, so a blocked organization is not a plain sign-out', async () => {
+    const refusal = { code: 'ORGANIZATION_BLOCKED', details: { organization_name: 'Астана Парк', role: 'client' } };
+    const t = setup({ token: sessionToken(1, -1), refreshToken: 'r1' }, () => json(401, refusal));
+    await t.session.accessToken();
+    assert.deepEqual(t.endedWith(), refusal);
+
+    const wordless = setup({ token: sessionToken(1, -1), refreshToken: 'r1' }, () => new Response('', { status: 401 }));
+    await wordless.session.accessToken();
+    assert.deepEqual([wordless.ended(), wordless.endedWith()], [1, null]);
+  });
+
   it('keeps the user signed in while the network or the server is down', async () => {
     const token = sessionToken(1, 0.5);
     for (const respond of [() => Promise.reject(new TypeError('Network request failed')), () => json(503, {})]) {
@@ -144,5 +169,94 @@ describe('session renewal', () => {
     assert.deepEqual(t.calls.map((c) => [c.url, c.body]), [['https://api.test/auth/logout', { refresh_token: 'r1' }]]);
     const offline = setup({ token: null, refreshToken: null }, () => Promise.reject(new TypeError('offline')));
     await offline.session.signOutOnServer('r1');
+  });
+});
+
+describe('requests to the API', () => {
+  const API = 'https://api.test/offices';
+  const old = sessionToken(1, 10);
+  const renewed = sessionToken(1, 15);
+
+  /** Сервис: `answers` — ответы на запросы экрана по порядку, продление сессии всегда удаётся. */
+  function client(answers: (() => Response)[], options: { organization?: () => string; renewal?: () => Response } = {}) {
+    let state: { token: string | null; refreshToken: string | null } = { token: old, refreshToken: 'r1' };
+    const sent: Record<string, string>[] = [];
+    let passwordChanges = 0;
+    const session = createSession({
+      apiBaseUrl: 'https://api.test',
+      now: () => NOW,
+      requestHeaders: () => (options.organization ? { 'X-Organization-Id': options.organization() } : ({} as Record<string, string>)),
+      store: {
+        read: () => state,
+        save: (tokens) => (state = { ...tokens }),
+        end: () => (state = { token: null, refreshToken: null }),
+        requirePasswordChange: () => (passwordChanges += 1),
+      },
+      fetch: async (url, init) => {
+        if (url !== API) return options.renewal?.() ?? json(200, { token: renewed, refresh_token: 'r2' });
+        sent.push(init.headers as Record<string, string>);
+        return answers.shift()!();
+      },
+    });
+    return { session, sent, passwordChanges: () => passwordChanges, set: (next: typeof state) => (state = next) };
+  }
+
+  it('names the chosen organization next to the token and keeps the headers of the request', async () => {
+    const t = client([() => json(200, [])], { organization: () => '7' });
+    await t.session.send(API, { headers: { Accept: 'application/json' } }, old);
+    assert.deepEqual(t.sent, [{ Accept: 'application/json', 'X-Organization-Id': '7', Authorization: `Bearer ${old}` }]);
+  });
+
+  it('repeats a request once with the renewed token, in the organization it was made for', async () => {
+    let organization = '7';
+    const t = client(
+      [
+        () => {
+          organization = '8';
+          return json(401, {});
+        },
+        () => json(401, {}),
+      ],
+      { organization: () => organization }
+    );
+    assert.equal((await t.session.send(API, {}, old)).status, 401);
+    assert.deepEqual(t.sent.map((headers) => [headers['X-Organization-Id'], headers.Authorization]), [
+      ['7', `Bearer ${old}`],
+      ['7', `Bearer ${renewed}`],
+    ]);
+  });
+
+  it('returns the 401 when the session is over and fails like a lost connection when it cannot be renewed', async () => {
+    const over = client([() => json(401, { message: 'x' })], { renewal: () => json(401, {}) });
+    assert.equal((await over.session.send(API, {}, old)).status, 401);
+    const offline = client([() => json(401, {})], { renewal: () => json(503, {}) });
+    await assert.rejects(offline.session.send(API, {}, old), /Не удалось продлить сессию/);
+  });
+
+  it('sends a request without a sign-in as it is', async () => {
+    const t = client([() => json(401, {})]);
+    assert.equal((await t.session.send(API, {}, null)).status, 401);
+    assert.deepEqual(t.sent, [{}]);
+  });
+
+  it('asks for a new password when the service refuses the temporary one, and leaves the answer readable', async () => {
+    const refusal = { code: 'PASSWORD_CHANGE_REQUIRED', message: 'Сначала смените временный пароль.' };
+    const t = client([() => json(403, refusal), () => json(403, { code: 'FORBIDDEN' }), () => new Response('', { status: 403 })]);
+    const res = await t.session.send(API, {}, old);
+    assert.deepEqual([t.passwordChanges(), await res.json()], [1, refusal]);
+    await t.session.send(API, {}, old);
+    await t.session.send(API, {}, old);
+    assert.equal(t.passwordChanges(), 1, 'Other refusals say nothing about the password');
+  });
+
+  it('ignores that refusal once the password has been changed', async () => {
+    const t = client([
+      () => {
+        t.set({ token: renewed, refreshToken: 'r1' });
+        return json(403, { code: 'PASSWORD_CHANGE_REQUIRED' });
+      },
+    ]);
+    await t.session.send(API, {}, old);
+    assert.equal(t.passwordChanges(), 0);
   });
 });

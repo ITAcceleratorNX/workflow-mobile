@@ -1,3 +1,4 @@
+import { suspensionOf, type AccessSuspension } from '@/lib/access-suspension';
 import { config } from '@/lib/config';
 
 const { apiBaseUrl } = config;
@@ -35,8 +36,9 @@ export interface User {
   phone?: string;
   email?: string;
   email_verified?: boolean;
-  office_id: number;
-  office: { name: string; photo?: string | null };
+  /** null — офиса нет: Администратор заказчика отвечает за все БЦ организации. */
+  office_id: number | null;
+  office: { name: string; photo?: string | null } | null;
   role: string;
   email_notifications: boolean;
   security_notifications: boolean;
@@ -49,6 +51,28 @@ export interface User {
   department?: { id: number; name: string } | null;
   /** Должность — сотрудник указывает сам в профиле; null — не указана. На права не влияет. */
   position?: string | null;
+  /** Организация, к которой человек относится. */
+  organization?: { id: number; name: string } | null;
+  /** Вошёл по временному паролю и ещё не сменил его: открыты только смена пароля и выход. */
+  must_change_password?: boolean;
+}
+
+/** Во входе или сбросе пароля отказано, потому что организация заблокирована. */
+export class AccessSuspendedError extends Error {
+  readonly suspension: AccessSuspension;
+
+  constructor(suspension: AccessSuspension) {
+    super(suspension.message);
+    this.suspension = suspension;
+  }
+}
+
+/** Ошибка отказа во входе: блокировку организации показывает свой экран, остальное — строка под формой. */
+function signInError(data: unknown, fallback: string): Error {
+  const suspension = suspensionOf(data);
+  if (suspension) return new AccessSuspendedError(suspension);
+  const refusal = data as { details?: { message?: string }[]; message?: string } | null;
+  return new Error(refusal?.details?.[0]?.message ?? refusal?.message ?? fallback);
 }
 
 export async function loginWithPhone(
@@ -62,13 +86,7 @@ export async function loginWithPhone(
     body: JSON.stringify({ phone, password, with_refresh_token: true }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg =
-      (data as { details?: { message?: string }[] })?.details?.[0]?.message ??
-      (data as { message?: string })?.message ??
-      'Ошибка входа';
-    throw new Error(msg);
-  }
+  if (!res.ok) throw signInError(data, 'Ошибка входа');
   return data as LoginResponse;
 }
 
@@ -160,11 +178,5 @@ export async function resetPassword(
     }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg =
-      (data as { details?: { message?: string }[] })?.details?.[0]?.message ??
-      (data as { message?: string })?.message ??
-      'Ошибка при сбросе пароля';
-    throw new Error(msg);
-  }
+  if (!res.ok) throw signInError(data, 'Ошибка при сбросе пароля');
 }

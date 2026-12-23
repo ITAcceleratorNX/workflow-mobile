@@ -1,13 +1,17 @@
 import { router } from 'expo-router';
 
+import { suspensionOf } from '@/lib/access-suspension';
 import { config } from '@/lib/config';
+import { endLaunch } from '@/lib/launch';
 import { createSession } from '@/lib/session-core';
+import { workspaceHeaders } from '@/lib/workspace';
 import { useAuthStore } from '@/stores/auth-store';
 
 /** Сессия входа приложения: токены лежат в auth-store, он же — единственное место, куда пишется refresh-токен. */
 const session = createSession({
   apiBaseUrl: config.apiBaseUrl,
   fetch: (url, init) => fetch(url, init),
+  requestHeaders: () => workspaceHeaders(useAuthStore.getState().workspace),
   store: {
     read: () => {
       const { token, refreshToken, isGuest } = useAuthStore.getState();
@@ -15,8 +19,13 @@ const session = createSession({
       return isGuest ? { token: null, refreshToken: null } : { token, refreshToken };
     },
     save: ({ token, refreshToken }) => useAuthStore.getState().setTokens(token, refreshToken),
-    end: () => {
-      useAuthStore.getState().clearAuth();
+    requirePasswordChange: () => useAuthStore.getState().updateUser({ must_change_password: true }),
+    end: (answer) => {
+      endLaunch();
+      const { clearAuth, suspend } = useAuthStore.getState();
+      const suspension = suspensionOf(answer);
+      if (suspension) suspend(suspension);
+      else clearAuth();
       try {
         router.replace('/login');
       } catch {
@@ -47,32 +56,23 @@ export async function getAccessToken(): Promise<string | null> {
   return session.accessToken();
 }
 
-/**
- * Сервер ответил 401 на запрос с `usedToken`: продлевает сессию. Вернёт токен для повтора запроса
- * или null; `ended` — сессия завершена и пользователь уже на экране входа.
- */
-export function renewAfterUnauthorized(usedToken: string) {
-  return session.afterUnauthorized(usedToken);
+/** Что показать, когда запрос вернулся с 401 и сессии больше нет: блокировку организации называем прямо. */
+export function sessionEndedMessage(): string {
+  return useAuthStore.getState().suspension?.message ?? 'Сессия истекла. Войдите снова.';
 }
 
 /** Ручной выход: завершает сессию на сервере и выходит на устройстве. */
 export async function signOut(): Promise<void> {
   const { refreshToken } = useAuthStore.getState();
+  endLaunch();
   useAuthStore.getState().clearAuth();
   await session.signOutOnServer(refreshToken);
 }
 
 /**
- * fetch с access-токеном `token`: на 401 продлевает сессию и повторяет запрос один раз.
- * Сеть не дала продлить — бросает ошибку, как при сбое сети; сессия завершена — отдаёт ответ 401.
+ * Запрос к API с access-токеном `token` (null — без входа) и выбранной организацией. Через него идут все запросы после
+ * входа: так ни один не уйдёт в чужую организацию и любой 401 продлевает сессию (`send` в session-core).
  */
-export async function fetchWithSession(url: string, init: RequestInit, token: string): Promise<Response> {
-  const send = (bearer: string) =>
-    fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${bearer}` } });
-  const res = await send(token);
-  if (res.status !== 401 || token === 'guest-demo') return res;
-  const renewed = await renewAfterUnauthorized(token);
-  if (renewed.token) return send(renewed.token);
-  if (renewed.ended) return res;
-  throw new Error('Не удалось продлить сессию');
+export function fetchWithSession(url: string, init: RequestInit, token: string | null): Promise<Response> {
+  return session.send(url, init, token);
 }

@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import type { AccessSuspension } from '@/lib/access-suspension';
 import type { User } from '@/lib/auth';
 import { persistStorage } from '@/lib/storage';
+import type { Workspace } from '@/lib/workspace';
 
 export interface AuthState {
   token: string | null;
@@ -10,37 +12,38 @@ export interface AuthState {
   refreshToken: string | null;
   role: string | null;
   user: User | null;
+  /** С какой организацией работает Руководитель; null — со своей. Новый вход и выход сбрасывают выбор. */
+  workspace: Workspace | null;
+  /** Вход закрыт блокировкой организации: экран входа показывает «Доступ приостановлен», пока его не закроют. */
+  suspension: AccessSuspension | null;
   setAuth: (token: string, role: string, user: User, refreshToken: string | null) => void;
-  setTokens: (token: string, refreshToken: string) => void;
+  setTokens: (token: string, refreshToken: string | null) => void;
   setGuestAuth: () => void;
   clearAuth: () => void;
+  suspend: (suspension: AccessSuspension) => void;
+  dismissSuspension: () => void;
   updateUser: (
     updater: Partial<User> | ((prev: User | null) => User | null)
   ) => void;
   isGuest: boolean;
 }
 
+/** Никто не вошёл. Причину блокировки не трогает: выход, который завершился после неё, не должен её стереть. */
+const SIGNED_OUT = { token: null, refreshToken: null, role: null, user: null, isGuest: false, workspace: null };
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
-      token: null,
-      refreshToken: null,
-      role: null,
-      user: null,
-      isGuest: false,
+      ...SIGNED_OUT,
+      suspension: null,
       setAuth: (token, role, user, refreshToken) =>
-        set({
-          token,
-          refreshToken,
-          role,
-          user,
-          isGuest: false,
-        }),
+        set({ ...SIGNED_OUT, suspension: null, token, refreshToken, role, user }),
       setTokens: (token, refreshToken) => set({ token, refreshToken }),
       setGuestAuth: () =>
         set({
+          ...SIGNED_OUT,
+          suspension: null,
           token: 'guest-demo',
-          refreshToken: null,
           role: 'client',
           user: {
             id: 0,
@@ -58,14 +61,9 @@ export const useAuthStore = create<AuthState>()(
           },
           isGuest: true,
         }),
-      clearAuth: () =>
-        set({
-          token: null,
-          refreshToken: null,
-          role: null,
-          user: null,
-          isGuest: false,
-        }),
+      clearAuth: () => set(SIGNED_OUT),
+      suspend: (suspension) => set({ ...SIGNED_OUT, suspension }),
+      dismissSuspension: () => set({ suspension: null }),
       updateUser: (updater) =>
         set((state) => {
           if (typeof updater === 'function') {

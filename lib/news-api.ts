@@ -18,7 +18,7 @@ import { networkFailure } from '@/lib/api-errors';
 import { config } from '@/lib/config';
 import type { NewsReactionKind } from '@/lib/news-reactions';
 import { normalizeReactionCounts } from '@/lib/news-reactions';
-import { getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken } from '@/lib/session';
 import { formDataFile } from '@/lib/form-data-file';
 
 const { apiBaseUrl } = config;
@@ -78,42 +78,19 @@ function toDisplayItem(item: ApiNewsItem): NewsDisplayItem {
   };
 }
 
-/** Публичный запрос без обязательной авторизации (не шлём guest-demo — иначе бэкенд может ответить 401). */
-async function publicRequest<T>(path: string): Promise<{ data: T; ok: true } | { error: string; ok: false }> {
-  const rawToken = await getAccessToken();
-  const useBearer =
-    typeof rawToken === 'string' && rawToken.length > 0 && rawToken !== 'guest-demo';
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-    ...(useBearer ? { Authorization: `Bearer ${rawToken}` } : {}),
-  };
-  try {
-    const res = await fetch(`${apiBaseUrl}${path}`, { headers });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = (data as { error?: string })?.error ?? (data as { message?: string })?.message ?? 'Ошибка';
-      return { ok: false, error: err };
-    }
-    return { ok: true, data: data as T };
-  } catch (e) {
-    return networkFailure(path, e);
-  }
+/** Токен вошедшего. Гость читает новости без токена: на `guest-demo` сервис ответил бы 401. */
+async function memberToken(): Promise<string | null> {
+  const token = await getAccessToken();
+  return token === 'guest-demo' ? null : token;
 }
 
-/** Авторизованный запрос (админ) */
-async function authRequest<T>(
+async function newsRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<{ data: T; ok: true } | { error: string; ok: false }> {
-  const rawToken = await getAccessToken();
-  const token = rawToken && rawToken !== 'guest-demo' ? rawToken : null;
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(options.headers as HeadersInit),
-  };
   try {
-    const res = await fetch(`${apiBaseUrl}${path}`, { ...options, headers });
+    const headers = { 'Content-Type': 'application/json' };
+    const res = await fetchWithSession(`${apiBaseUrl}${path}`, { ...options, headers }, await memberToken());
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = (data as { error?: string })?.error ?? (data as { message?: string })?.message ?? 'Ошибка';
@@ -131,7 +108,7 @@ async function authRequest<T>(
 export async function getNewsMain(): Promise<
   { ok: true; data: NewsDisplayItem[] } | { ok: false; error: string }
 > {
-  const result = await publicRequest<NewsListResponse>('/news/main');
+  const result = await newsRequest<NewsListResponse>('/news/main');
   if (!result.ok) return result;
   const items = (result.data.news ?? []).map(toDisplayItem);
   return { ok: true, data: items };
@@ -141,7 +118,7 @@ export async function getNewsMain(): Promise<
 export async function getNewsAll(): Promise<
   { ok: true; data: NewsDisplayItem[] } | { ok: false; error: string }
 > {
-  const result = await publicRequest<NewsListResponse>('/news/all');
+  const result = await newsRequest<NewsListResponse>('/news/all');
   if (!result.ok) return result;
   const items = (result.data.news ?? []).map(toDisplayItem);
   return { ok: true, data: items };
@@ -151,7 +128,7 @@ export async function getNewsAll(): Promise<
 export async function getNewsById(
   id: number
 ): Promise<{ ok: true; data: NewsDisplayItem } | { ok: false; error: string }> {
-  const result = await publicRequest<NewsItemResponse>(`/news/${id}`);
+  const result = await newsRequest<NewsItemResponse>(`/news/${id}`);
   if (!result.ok) return result;
   return { ok: true, data: toDisplayItem(result.data) };
 }
@@ -160,14 +137,10 @@ export async function getNewsById(
 export async function recordNewsView(
   id: number
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const raw = await getAccessToken();
-  const token = raw && raw !== 'guest-demo' ? raw : null;
+  const token = await memberToken();
   if (!token) return { ok: false, error: 'Нет авторизации' };
   try {
-    const res = await fetch(`${apiBaseUrl}/news/${id}/view`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await fetchWithSession(`${apiBaseUrl}/news/${id}/view`, { method: 'POST' }, token);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const err = (data as { error?: string })?.error ?? (data as { message?: string })?.message ?? 'Ошибка';
@@ -184,9 +157,8 @@ export async function setNewsReaction(
   id: number,
   reaction: NewsReactionKind
 ): Promise<{ ok: true; data: ApiNewsItem } | { ok: false; error: string }> {
-  const result = await authRequest<ApiNewsItem>(`/news/${id}/reaction`, {
+  const result = await newsRequest<ApiNewsItem>(`/news/${id}/reaction`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reaction }),
   });
   return result;
@@ -244,19 +216,9 @@ export async function createNews(params: {
     formData.append('image', formDataFile({ uri: img.uri, name: fileName, type: mimeType }));
   }
 
-  const raw = await getAccessToken();
-  const token = raw && raw !== 'guest-demo' ? raw : null;
-  const headers: HeadersInit = {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-  // Не ставим Content-Type — fetch сам добавит multipart/form-data с boundary
-
   try {
-    const res = await fetch(`${apiBaseUrl}/news`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    });
+    // Content-Type не ставим: fetch сам добавит multipart/form-data с boundary.
+    const res = await fetchWithSession(`${apiBaseUrl}/news`, { method: 'POST', body: formData }, await memberToken());
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = extractError(data);
@@ -276,7 +238,7 @@ export async function getNewsAdminList(status?: 'active' | 'hidden' | 'archived'
   { ok: true; data: NewsDisplayItem[] } | { ok: false; error: string }
 > {
   const path = status ? `/news/admin/list?status=${status}` : '/news/admin/list';
-  const result = await authRequest<NewsListResponse>(path);
+  const result = await newsRequest<NewsListResponse>(path);
   if (!result.ok) return result;
   const items = (result.data.news ?? []).map(toDisplayItem);
   return { ok: true, data: items };
@@ -286,21 +248,21 @@ export async function getNewsAdminList(status?: 'active' | 'hidden' | 'archived'
 export async function hideNews(id: number): Promise<
   { ok: true; data: ApiNewsItem } | { ok: false; error: string }
 > {
-  return authRequest<ApiNewsItem>(`/news/admin/${id}/hide`, { method: 'PATCH' });
+  return newsRequest<ApiNewsItem>(`/news/admin/${id}/hide`, { method: 'PATCH' });
 }
 
 /** Архивировать (status = archived) */
 export async function archiveNews(id: number): Promise<
   { ok: true; data: ApiNewsItem } | { ok: false; error: string }
 > {
-  return authRequest<ApiNewsItem>(`/news/admin/${id}/archive`, { method: 'PATCH' });
+  return newsRequest<ApiNewsItem>(`/news/admin/${id}/archive`, { method: 'PATCH' });
 }
 
 /** Вернуть в активные */
 export async function unhideNews(id: number): Promise<
   { ok: true; data: ApiNewsItem } | { ok: false; error: string }
 > {
-  return authRequest<ApiNewsItem>(`/news/admin/${id}/unhide`, { method: 'PATCH' });
+  return newsRequest<ApiNewsItem>(`/news/admin/${id}/unhide`, { method: 'PATCH' });
 }
 
 /** Редактирование новости (multipart/form-data) */
@@ -333,18 +295,8 @@ export async function updateNews(
     formData.append('image', formDataFile({ uri: img.uri, name: fileName, type: mimeType }));
   }
 
-  const raw = await getAccessToken();
-  const token = raw && raw !== 'guest-demo' ? raw : null;
-  const headers: HeadersInit = {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-
   try {
-    const res = await fetch(`${apiBaseUrl}/news/admin/${id}`, {
-      method: 'PATCH',
-      headers,
-      body: formData,
-    });
+    const res = await fetchWithSession(`${apiBaseUrl}/news/admin/${id}`, { method: 'PATCH', body: formData }, await memberToken());
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = extractError(data);
@@ -362,7 +314,7 @@ export async function updateNews(
 export async function deleteNews(id: number): Promise<
   { ok: true } | { ok: false; error: string }
 > {
-  const result = await authRequest<unknown>(`/news/admin/${id}`, { method: 'DELETE' });
+  const result = await newsRequest<unknown>(`/news/admin/${id}`, { method: 'DELETE' });
   if (!result.ok) return result;
   return { ok: true };
 }
