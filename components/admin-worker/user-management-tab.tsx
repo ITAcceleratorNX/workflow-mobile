@@ -55,7 +55,7 @@ import {
 
 const ROLE_LABELS: Record<string, string> = {
   client: 'Клиент',
-  'admin-worker': 'Администратор офиса',
+  'admin-worker': 'Администратор',
   'department-head': 'Офис-менеджер',
   executor: 'Исполнитель',
   manager: 'Руководитель',

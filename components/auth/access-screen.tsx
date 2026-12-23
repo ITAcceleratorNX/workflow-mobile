@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { organizationRoleLabel } from '@/constants/profile';
+import { ROLE_TRANSLATIONS } from '@/constants/profile';
 import { Spacing } from '@/constants/theme';
 import { useProductUi } from '@/hooks/use-product-ui';
 
@@ -18,7 +18,7 @@ interface AccessScreenProps {
 export function AccessScreen({ title, organizationName, role, children }: AccessScreenProps) {
   const ui = useProductUi();
   const insets = useSafeAreaInsets();
-  const owner = [organizationName, role && organizationRoleLabel(role)].filter(Boolean).join('   ·   ');
+  const owner = [organizationName, role && ROLE_TRANSLATIONS[role]].filter(Boolean).join('   ·   ');
 
   return (
     <KeyboardAvoidingView

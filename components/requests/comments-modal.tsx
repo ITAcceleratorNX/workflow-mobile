@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { PageLoader } from '@/components/ui';
+import { ROLE_TRANSLATIONS } from '@/constants/profile';
 import { FontSizes, Radius, Spacing } from '@/constants/theme';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import {
@@ -26,14 +27,6 @@ import {
   updateRequestComment,
   type RequestComment,
 } from '@/lib/api';
-
-const ROLE_LABELS: Record<string, string> = {
-  client: 'Клиент',
-  'admin-worker': 'Администратор офиса',
-  'department-head': 'Офис менеджер',
-  executor: 'Исполнитель',
-  manager: 'Руководитель',
-};
 
 function formatCommentTime(timestamp: string): string {
   const d = new Date(timestamp);
@@ -162,7 +155,7 @@ export function CommentsModal({
 
   const renderItem = ({ item }: { item: RequestComment }) => {
     const authorName = item.user?.full_name ?? currentUserName ?? 'Пользователь';
-    const roleLabel = item.user?.role ? ROLE_LABELS[item.user.role] ?? item.user.role : null;
+    const roleLabel = item.user?.role ? ROLE_TRANSLATIONS[item.user.role] ?? item.user.role : null;
 
     return (
       <Pressable
