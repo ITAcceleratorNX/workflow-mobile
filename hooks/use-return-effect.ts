@@ -1,13 +1,23 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 
-/** Экран снова на виду: его данные могли изменить на другом экране. Первое открытие не считается. `onReturn` — useCallback. */
+/**
+ * Экран снова на виду: его данные могли изменить на другом экране. Открытие самого экрана не считается, а вот экран,
+ * который с самого начала лежал под открытым по ссылке, при первом показе уже устарел. `onReturn` — useCallback.
+ */
 export function useReturnEffect(onReturn: () => void): void {
-  const opened = useRef(false);
+  const navigation = useNavigation();
+  const covered = useRef(false);
+  useEffect(() => {
+    covered.current = !navigation.isFocused();
+  }, [navigation]);
   useFocusEffect(
     useCallback(() => {
-      if (opened.current) onReturn();
-      opened.current = true;
+      if (covered.current) onReturn();
+      covered.current = false;
+      return () => {
+        covered.current = true;
+      };
     }, [onReturn]),
   );
 }

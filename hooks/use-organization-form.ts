@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { useSubmission } from '@/hooks/use-submission';
 import type { ApiResponse } from '@/lib/api-transport';
-import { emptyFields, formProblem, parseForm, type FieldErrors, type OrganizationForm } from '@/lib/organizations/form';
+import { initialFields, formProblem, parseForm, type FieldErrors, type OrganizationForm } from '@/lib/organizations/form';
 
 interface FormHandlers<T, R> {
   send: (value: T) => Promise<ApiResponse<R>>;
@@ -13,7 +13,7 @@ interface FormHandlers<T, R> {
 
 /** Форма раздела «Организации»: поля, ошибки у полей, общее сообщение и отправка без повторов. */
 export function useOrganizationForm<F extends string, T, R>(form: OrganizationForm<F, T>, { send, onDone, onRefused }: FormHandlers<T, R>) {
-  const [fields, setFields] = useState(() => emptyFields(form));
+  const [fields, setFields] = useState(() => initialFields(form));
   const [errors, setErrors] = useState<FieldErrors<F>>({});
   const [message, setMessage] = useState('');
   const { saving, submit: sendOnce } = useSubmission();

@@ -18,7 +18,7 @@ function Label({ children }: { children: string }) {
   return <Text style={[styles.label, { color: ui.fg() }]}>{children}</Text>;
 }
 
-interface OrganizationFieldProps extends Pick<TextInputProps, 'value' | 'onChangeText' | 'editable' | 'maxLength' | 'keyboardType' | 'autoCapitalize' | 'autoComplete'> {
+interface OrganizationFieldProps extends Pick<TextInputProps, 'value' | 'onChangeText' | 'onBlur' | 'selectTextOnFocus' | 'editable' | 'maxLength' | 'keyboardType' | 'autoCapitalize' | 'autoComplete'> {
   label: string;
   error?: string;
 }

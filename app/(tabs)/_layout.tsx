@@ -105,8 +105,9 @@ export default function TabLayout() {
       <Tabs.Screen name="requests" options={{ title: 'Заявки' }} />
       <Tabs.Screen name="help" options={{ title: 'Сообщение' }} />
       <Tabs.Screen name="profile" options={{ title: 'Профиль' }} />
-      {/* Своей кнопки в панели нет: раздел открывается с главной. */}
+      {/* Своей кнопки в панели нет: разделы открываются с главной. */}
       <Tabs.Screen name="organizations" options={{ title: 'Организации', popToTopOnBlur: true }} />
+      <Tabs.Screen name="admin-worker/office" options={{ title: 'Управление офисом', popToTopOnBlur: true }} />
     </Tabs>
   );
 }

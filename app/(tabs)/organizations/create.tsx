@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AdministratorAccess, ONE_TIME_PASSWORD } from '@/components/organizations/administrator-access';
+import { FormActions } from '@/components/organizations/form-actions';
 import { OrganizationButton } from '@/components/organizations/organization-button';
 import { OrganizationField } from '@/components/organizations/organization-field';
 import { OrganizationNotice } from '@/components/organizations/organization-notice';
@@ -56,9 +57,7 @@ function CreateForm({ onCreated, onCancel }: { onCreated: (organization: Created
       />
       <OrganizationField label="Лимит БЦ" keyboardType="number-pad" {...field('office_limit')} />
       <Text style={[styles.note, { color: ui.fg(0.5) }]}>Город и адрес указываются при добавлении офиса.</Text>
-      {message ? <OrganizationNotice tone="failed">{message}</OrganizationNotice> : null}
-      <OrganizationButton title={saving ? 'Создание…' : 'Создать'} busy={saving} onPress={submit} />
-      <OrganizationButton title="Отмена" tone="text" disabled={saving} onPress={onCancel} />
+      <FormActions label="Создать" savingLabel="Создание…" saving={saving} message={message} onSubmit={submit} onCancel={onCancel} />
     </>
   );
 }

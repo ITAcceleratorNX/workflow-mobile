@@ -8,11 +8,15 @@ export type FormFields<F extends string> = Record<F, string>;
 export type FieldErrors<F extends string> = Partial<Record<F, string>>;
 
 /** Чем плохо набранное; null — всё в порядке. */
-type Check = (text: string) => string | null;
+export type Check = (text: string) => string | null;
 
 /** Форма: какие в ней поля, что отправляет и как объясняет отказ. */
 export interface OrganizationForm<F extends string, T> {
+  /** С чем форма открывается; остальные поля пустые. */
+  initial?: Partial<FormFields<F>>;
   checks: Record<F, Check>;
+  /** Правило для нескольких полей сразу: проверяется, когда каждое из них по отдельности заполнено верно. */
+  together?: (fields: FormFields<F>) => FieldErrors<F>;
   /** Из проверенных полей без пробелов по краям — тело запроса. */
   body: (fields: FormFields<F>) => T;
   /** Отказ сервиса с таким кодом относится к полю. */
@@ -23,10 +27,10 @@ export interface OrganizationForm<F extends string, T> {
   lost?: string;
 }
 
-/** Обязательная строка в пределах колонки сервиса. */
-const requiredText = (required: string): Check => (text) =>
-  !text ? required : text.length > 255 ? 'Не длиннее 255 символов' : null;
-const matching = (pattern: RegExp, message: string): Check => (text) => (pattern.test(text) ? null : message);
+/** Строка в пределах колонки сервиса. */
+export const optionalText: Check = (text) => (text.length > 255 ? 'Не длиннее 255 символов' : null);
+export const requiredText = (required: string): Check => (text) => (text ? optionalText(text) : required);
+export const matching = (pattern: RegExp, message: string): Check => (text) => (pattern.test(text) ? null : message);
 
 const administratorName = requiredText('Укажите ФИО Администратора');
 const phone: Check = (text) =>
@@ -67,21 +71,22 @@ export const newAdministratorForm: OrganizationForm<'full_name' | 'phone', NextA
 
 const fieldsOf = <F extends string>(checks: Record<F, Check>) => Object.keys(checks) as F[];
 
-export function emptyFields<F extends string>({ checks }: Pick<OrganizationForm<F, unknown>, 'checks'>): FormFields<F> {
-  return Object.fromEntries(fieldsOf(checks).map((field) => [field, ''])) as FormFields<F>;
+export function initialFields<F extends string>({ checks, initial }: Pick<OrganizationForm<F, unknown>, 'checks' | 'initial'>): FormFields<F> {
+  return Object.fromEntries(fieldsOf(checks).map((field) => [field, initial?.[field] ?? ''])) as FormFields<F>;
 }
 
 export function parseForm<F extends string, T>(
-  { checks, body }: Pick<OrganizationForm<F, T>, 'checks' | 'body'>,
+  { checks, together, body }: Pick<OrganizationForm<F, T>, 'checks' | 'together' | 'body'>,
   fields: FormFields<F>,
 ): { value: T } | { errors: FieldErrors<F> } {
   const typed = { ...fields };
-  const errors: FieldErrors<F> = {};
+  let errors: FieldErrors<F> = {};
   for (const field of fieldsOf(checks)) {
     typed[field] = fields[field].trim() as FormFields<F>[F];
     const problem = checks[field](typed[field]);
     if (problem) errors[field] = problem;
   }
+  if (together && !Object.keys(errors).length) errors = together(typed);
   return Object.keys(errors).length ? { errors } : { value: body(typed) };
 }
 

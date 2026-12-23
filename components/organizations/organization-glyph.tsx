@@ -10,6 +10,13 @@ const GLYPHS = {
   up: { box: 16, width: 1.7, paths: [[4, 6, 'M 0 4 L 4 0 L 8 4']] },
   check: { box: 16, width: 1.7, paths: [[2, 4, 'M 0 4 L 4 8 L 12 0']] },
   plus: { box: 18, width: 1.35, paths: [[3.75, 3.75, 'M 0 5.25 L 10.5 5.25 M 5.25 0 L 5.25 10.5']] },
+  clock: { box: 18, width: 1.35, paths: [[1.5, 1.5, `M 7.5 3 L 7.5 7.5 L 10.5 9 ${circle(7.5, 7.5, 7.5)}`]] },
+  edit: {
+    box: 17,
+    width: 1.27,
+    paths: [[2.13, 1.77, 'M 8.49 1.77 L 11.33 4.6 M 0.7 9.56 L 9.91 0.35 C 10.38 -0.11 10.86 -0.11 11.33 0.35 L 12.74 1.77 C 13.22 2.24 13.22 2.71 12.74 3.18 L 3.54 12.39 L 0 13.1 L 0.7 9.56 Z']],
+  },
+  archive: { box: 17, width: 1.27, paths: [[2.13, 2.83, 'M 1.41 2.83 L 1.41 11.33 L 11.33 11.33 L 11.33 2.83 M 4.95 5.66 L 7.79 5.66 M 0 0 L 12.75 0 L 12.75 2.83 L 0 2.83 Z']] },
   copy: {
     box: 18,
     width: 1.5,
@@ -41,15 +48,18 @@ const GLYPHS = {
 interface OrganizationGlyphProps {
   name: keyof typeof GLYPHS;
   color: string;
+  /** Сторона квадрата, если она не как в макете значка. */
+  size?: number;
 }
 
 /** Значок раздела «Организации»: в наборе MaterialIcons таких линий нет. */
-export function OrganizationGlyph({ name, color }: OrganizationGlyphProps) {
+export function OrganizationGlyph({ name, color, size }: OrganizationGlyphProps) {
   const { box, width, paths } = GLYPHS[name];
+  const side = size ?? box;
   return (
     <Svg
-      width={box}
-      height={box}
+      width={side}
+      height={side}
       viewBox={`0 0 ${box} ${box}`}
       fill="none"
       stroke={color}

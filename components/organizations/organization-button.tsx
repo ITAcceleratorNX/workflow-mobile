@@ -10,7 +10,8 @@ interface OrganizationButtonProps {
   tone?: 'accent' | 'text' | 'neutral';
   /** `sheet` — в шторке: крупнее подпись и меньше скругление. */
   look?: 'screen' | 'sheet';
-  icon?: ReactNode;
+  /** Значок слева; функция получает цвет подписи. */
+  icon?: ReactNode | ((color: string) => ReactNode);
   disabled?: boolean;
   /** Действие выполняется: вместо значка — ожидание, повторное нажатие не сработает. */
   busy?: boolean;
@@ -19,8 +20,10 @@ interface OrganizationButtonProps {
 
 export function OrganizationButton({ title, onPress, tone = 'accent', look = 'screen', icon, disabled = false, busy = false, style }: OrganizationButtonProps) {
   const ui = useOrganizationUi();
-  const color = { accent: ui.onAccent, text: ui.org.link, neutral: ui.fg() }[tone];
   const locked = disabled || busy;
+  // Недоступное главное действие — серое: полупрозрачный оранжевый выглядел бы нажимаемым.
+  const muted = tone === 'accent' && disabled && !busy;
+  const color = muted ? ui.fg(0.63) : { accent: ui.onAccent, text: ui.org.link, neutral: ui.fg() }[tone];
   return (
     <Pressable
       onPress={onPress}
@@ -30,13 +33,13 @@ export function OrganizationButton({ title, onPress, tone = 'accent', look = 'sc
       style={({ pressed }) => [
         styles.button,
         tone === 'text' ? styles.text : styles[look],
-        tone === 'accent' && { backgroundColor: ui.accent },
+        tone === 'accent' && { backgroundColor: muted ? ui.org.line : ui.accent },
         tone === 'neutral' && { backgroundColor: ui.fg(0.1), borderWidth: 1, borderColor: ui.fg(0.3) },
         style,
-        locked ? styles.locked : pressed && styles.pressed,
+        muted ? null : locked ? styles.locked : pressed && styles.pressed,
       ]}
     >
-      {busy ? <ActivityIndicator size="small" color={color} /> : icon}
+      {busy ? <ActivityIndicator size="small" color={color} /> : typeof icon === 'function' ? icon(color) : icon}
       <Text style={[styles.label, look === 'sheet' && styles.sheetLabel, { color }]}>{title}</Text>
     </Pressable>
   );

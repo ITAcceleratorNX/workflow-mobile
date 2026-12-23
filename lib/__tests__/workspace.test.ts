@@ -85,7 +85,9 @@ describe('workspace', () => {
       assert.equal(needsWorkspaceBar(pathname, astana), true);
       assert.equal(needsWorkspaceBar(pathname, astanaPanel), true);
     }
-    for (const pathname of ['/organizations', '/organizations/7']) assert.equal(needsWorkspaceBar(pathname, astana), false);
+    for (const pathname of ['/organizations', '/organizations/7', '/admin-worker/office', '/admin-worker/office/7/rooms']) {
+      for (const workspace of [astana, astanaPanel]) assert.equal(needsWorkspaceBar(pathname, workspace), false, pathname);
+    }
   });
 
   it('closes every screen before the section opens again, once', () => {

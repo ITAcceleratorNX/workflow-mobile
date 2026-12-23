@@ -22,6 +22,7 @@ import { HomeNewsCard } from '@/components/news/HomeNewsCard';
 import { HomeNewsNotice } from '@/components/news/HomeNewsNotice';
 import { useCurrentTaskDay } from '@/hooks/use-current-task-day';
 import { useNewsFeed } from '@/hooks/use-news-feed';
+import { useOrganizationName } from '@/hooks/use-organization-name';
 import { formatDayTitle } from '@/lib/task-due';
 import { useAuthStore } from '@/stores/auth-store';
 import { useUserTasksInvalidateStore } from '@/stores/user-tasks-invalidate-store';
@@ -33,6 +34,8 @@ import { NewSurveyHomeCard } from '@/components/surveys/new-survey-home-card';
 import { surveysApi } from '@/lib/surveys-api';
 import { latestAvailableSurvey } from '@/lib/surveys/list';
 import type { ClientSurvey } from '@/lib/surveys/types';
+
+import { ROLE_TRANSLATIONS } from '@/constants/profile';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
@@ -83,7 +86,7 @@ const ADMIN_MANAGEMENT_CARDS: {
   {
     key: 'office',
     title: 'Управление офисом',
-    subtitle: 'Кабинеты, переговорные, локации',
+    subtitle: 'Офисы, кабинеты и переговорные',
     icon: 'business',
   },
   {
@@ -213,8 +216,11 @@ const EXECUTOR_CABINET_CARDS: {
   },
 ];
 
+/** Главная Администратора. В панели чужой организации под заголовком — Руководитель: права другие, а человек тот же. */
 function AdminWorkerManagementScreen() {
   const insets = useSafeAreaInsets();
+  const organization = useOrganizationName();
+  const role = useAuthStore(({ account }) => ROLE_TRANSLATIONS[account?.role ?? '']);
   const text = useThemeColor({}, 'text');
   const textMuted = useThemeColor({}, 'textMuted');
   const background = useThemeColor({}, 'background');
@@ -266,7 +272,7 @@ function AdminWorkerManagementScreen() {
       >
         <View style={styles.adminHeaderRow}>
           <ThemedText type="title" style={[styles.adminTitle, { color: text }]}>
-            Управление системой
+            Управление
           </ThemedText>
           <Pressable
             onPress={() => router.push('/notifications')}
@@ -278,7 +284,7 @@ function AdminWorkerManagementScreen() {
           </Pressable>
         </View>
         <ThemedText style={[styles.adminDescription, { color: textMuted }]}>
-          Выберите раздел для управления
+          {[organization, role].filter(Boolean).join('  ·  ')}
         </ThemedText>
         <View style={styles.adminGrid}>
           {ADMIN_MANAGEMENT_CARDS.map((card) => (

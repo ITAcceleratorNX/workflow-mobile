@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import type { ApiRequestInit, ApiTransport } from '../api-transport';
 import { createOrganizationsApi } from '../organizations/api';
 import { appointmentNotice } from '../organizations/card';
-import { emptyFields, employeeForm, formProblem, newAdministratorForm, newOrganizationForm, parseForm, refusalText } from '../organizations/form';
+import { initialFields, employeeForm, formProblem, newAdministratorForm, newOrganizationForm, parseForm, refusalText } from '../organizations/form';
 import { administratorsLabel, filterOrganizations, NO_FILTER, officesLabel, registryTotals, usageLabel, type RegistryFilter } from '../organizations/registry';
 import type { AppointedAdministrator, OrganizationAdmin, OrganizationAdminContact, OrganizationSummary } from '../organizations/types';
 import { routeId } from '../route-id';
@@ -50,7 +50,7 @@ describe('organization forms', () => {
   });
 
   it('ask for every field that is empty or wrong', () => {
-    assert.deepEqual(parseForm(newOrganizationForm, emptyFields(newOrganizationForm)), {
+    assert.deepEqual(parseForm(newOrganizationForm, initialFields(newOrganizationForm)), {
       errors: {
         name: 'Укажите название организации',
         admin_full_name: 'Укажите ФИО Администратора',
@@ -82,7 +82,7 @@ describe('organization forms', () => {
   it('appoint an employee by the number or a new person by the name and the phone', () => {
     assert.deepEqual(parseForm(employeeForm, { user_id: '' }), { errors: { user_id: 'Выберите сотрудника' } });
     assert.deepEqual(parseForm(employeeForm, { user_id: '7' }), { value: { user_id: 7 } });
-    assert.deepEqual(parseForm(newAdministratorForm, emptyFields(newAdministratorForm)), {
+    assert.deepEqual(parseForm(newAdministratorForm, initialFields(newAdministratorForm)), {
       errors: { full_name: 'Укажите ФИО Администратора', phone: 'Укажите телефон' },
     });
     assert.deepEqual(parseForm(newAdministratorForm, { full_name: ' София Белова ', phone: '+7 700 000 00 42' }), {

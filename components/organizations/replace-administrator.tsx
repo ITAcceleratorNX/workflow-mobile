@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 
 import { useOrganizationForm } from '@/hooks/use-organization-form';
 import { organizationsApi } from '@/lib/organizations-api';
@@ -8,11 +7,16 @@ import type { AppointedAdministrator, NextAdministrator, OrganizationCard } from
 import { formatPhone } from '@/lib/registration';
 
 import { CandidateList } from './candidate-list';
-import { OrganizationButton } from './organization-button';
+import { FormActions } from './form-actions';
 import { OrganizationField } from './organization-field';
 import { OrganizationNotice } from './organization-notice';
+import { OrganizationSegments } from './organization-segments';
 import { useSheetLock } from './organization-sheet';
-import { PersonSwitch, type Person } from './person-switch';
+
+const PEOPLE = [
+  { value: 'employee', label: 'Выбрать сотрудника' },
+  { value: 'new', label: 'Добавить нового' },
+] as const;
 
 interface ReplaceAdministratorProps {
   organization: OrganizationCard;
@@ -24,7 +28,7 @@ interface ReplaceAdministratorProps {
 
 /** «Заменить Администратора»: на сотрудника организации или на нового человека. Никто не выбран заранее. */
 export function ReplaceAdministrator({ organization, onCancel, onReplaced, onRefused }: ReplaceAdministratorProps) {
-  const [person, setPerson] = useState<Person>('employee');
+  const [person, setPerson] = useState<(typeof PEOPLE)[number]['value']>('employee');
   const isNew = person === 'new';
 
   const handlers = {
@@ -39,7 +43,7 @@ export function ReplaceAdministrator({ organization, onCancel, onReplaced, onRef
 
   return (
     <>
-      <PersonSwitch value={person} disabled={saving} onChange={setPerson} />
+      <OrganizationSegments kind="choice" accessibilityLabel="Кого назначить" options={PEOPLE} value={person} disabled={saving} onChange={setPerson} />
       {isNew ? (
         <>
           <OrganizationField label="ФИО нового Администратора" maxLength={255} autoCapitalize="words" {...newcomer.field('full_name')} />
@@ -62,13 +66,7 @@ export function ReplaceAdministrator({ organization, onCancel, onReplaced, onRef
       {organization.admins.length ? (
         <OrganizationNotice tone="warning">Все сеансы прежнего Администратора завершатся. История работы сохранится.</OrganizationNotice>
       ) : null}
-      {message ? <OrganizationNotice tone="failed">{message}</OrganizationNotice> : null}
-      <View style={styles.actions}>
-        <OrganizationButton look="sheet" title={saving ? 'Замена…' : 'Подтвердить замену'} busy={saving} onPress={submit} />
-        <OrganizationButton look="sheet" tone="text" title="Отмена" disabled={saving} onPress={onCancel} />
-      </View>
+      <FormActions label="Подтвердить замену" savingLabel="Замена…" saving={saving} message={message} onSubmit={submit} onCancel={onCancel} />
     </>
   );
 }
-
-const styles = StyleSheet.create({ actions: { gap: 4 } });

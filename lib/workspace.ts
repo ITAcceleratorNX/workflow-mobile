@@ -72,10 +72,10 @@ export function sectionRoot(pathname: string): string {
   return LISTED_AT[section] ?? section;
 }
 
-/** Раздел, где рабочую организацию показывает каждый экран: рядом с «Назад» стоит переключатель. */
-const ORGANIZATIONS = '/organizations';
+/** Разделы, где рабочую организацию и выход из панели показывает каждый экран сам: рядом с «Назад» и под ним. */
+const NAMING_ORGANIZATION = ['/organizations', '/admin-worker/office'];
 
 /** Нужна ли над экраном общая строка с рабочей организацией. */
 export function needsWorkspaceBar(pathname: string, workspace: Workspace | null): boolean {
-  return workspace !== null && sectionRoot(pathname) !== ORGANIZATIONS;
+  return workspace !== null && !NAMING_ORGANIZATION.includes(sectionRoot(pathname));
 }

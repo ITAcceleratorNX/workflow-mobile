@@ -3,11 +3,12 @@ import { StyleSheet, Text } from 'react-native';
 
 import { useAdminPanelEntry } from '@/hooks/use-admin-panel-entry';
 import { useOrganizationUi } from '@/hooks/use-organization-ui';
+import { organizationsApi } from '@/lib/organizations-api';
 import { appointmentNotice } from '@/lib/organizations/card';
 import type { AppointedAdministrator, IssuedPassword, OrganizationCard } from '@/lib/organizations/types';
 
 import { AdministratorAccess, ONE_TIME_PASSWORD } from './administrator-access';
-import { IssuePassword } from './issue-password';
+import { ConfirmAction } from './confirm-action';
 import { OrganizationButton } from './organization-button';
 import { OrganizationNotice } from './organization-notice';
 import { AdministratorsPanel, OfficesPanel } from './organization-panels';
@@ -80,7 +81,17 @@ export function OrganizationDetails({ organization, onChanged, onStale }: Organi
           {sheet.step === 'replace' ? (
             <ReplaceAdministrator organization={organization} onCancel={close} onReplaced={showReplaced} onRefused={onStale} />
           ) : sheet.step === 'issue' ? (
-            <IssuePassword organizationId={id} onCancel={close} onIssued={showIssued} onRefused={onStale} />
+            // Прежний пароль потеряли, а сменить его Администратор ещё не успел.
+            <ConfirmAction
+              text="Прежний пароль Администратора перестанет действовать, а его сеансы завершатся."
+              label="Выдать пароль"
+              savingLabel="Выдача…"
+              failed="Не удалось выдать пароль. Повторите попытку."
+              send={() => organizationsApi.issuePassword(id)}
+              onDone={showIssued}
+              onRefused={onStale}
+              onCancel={close}
+            />
           ) : 'password' in sheet ? (
             <IssuedAccess
               text={sheet.text}

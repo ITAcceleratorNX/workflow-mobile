@@ -32,7 +32,7 @@ const NAV_ITEMS: { key: string; routeName: string; label: string; icon: 'home' |
 ];
 
 /** Разделы без своей кнопки: подсвечена та вкладка, с которой они открываются. */
-const OPENED_FROM: Readonly<Record<string, string>> = { organizations: 'index' };
+const OPENED_FROM: Readonly<Record<string, string>> = { organizations: 'index', 'admin-worker/office': 'index' };
 
 /**
  * Структурный тип вместо BottomTabBarProps: expo-router с SDK 57 поставляет
