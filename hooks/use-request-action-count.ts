@@ -6,7 +6,7 @@ import {
   REQUEST_ACTION_COUNT_POLL_MS,
   subscribeRequestStateChanged,
 } from '@/lib/request-action-count';
-import { useAuthStore } from '@/stores/auth-store';
+import { currentVisit, useAuthStore } from '@/stores/auth-store';
 import { useRequestActionCountStore } from '@/stores/request-action-count-store';
 
 /**
@@ -17,18 +17,19 @@ import { useRequestActionCountStore } from '@/stores/request-action-count-store'
 export function useRequestActionCount(): number {
   const token = useAuthStore((s) => s.token);
   const role = useAuthStore((s) => s.role);
+  const visit = useAuthStore(currentVisit);
   const enabled = hasRequestActionCount(role, token);
   const count = useRequestActionCountStore((s) => s.count);
-  const ownerToken = useRequestActionCountStore((s) => s.ownerToken);
+  const owner = useRequestActionCountStore((s) => s.owner);
 
   useEffect(() => {
-    if (!enabled || !token) {
+    if (!enabled || !visit) {
       useRequestActionCountStore.getState().reset();
       return;
     }
     const refresh = () => {
       if (AppState.currentState === 'active') {
-        void useRequestActionCountStore.getState().refresh(token);
+        void useRequestActionCountStore.getState().refresh(visit);
       }
     };
     refresh();
@@ -42,7 +43,7 @@ export function useRequestActionCount(): number {
       unsubscribe();
       appState.remove();
     };
-  }, [enabled, token, role]);
+  }, [enabled, visit, role]);
 
-  return enabled && ownerToken === token ? count : 0;
+  return enabled && owner === visit ? count : 0;
 }

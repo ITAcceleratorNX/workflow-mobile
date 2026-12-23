@@ -1,4 +1,4 @@
-import type { RequestFailure } from '@/lib/api-errors';
+import type { ApiResponse, ApiTransport } from '@/lib/api-transport';
 
 import type {
   AdminSurvey,
@@ -11,10 +11,6 @@ import type {
   SurveyStatus,
   SurveySubmission,
 } from './types';
-
-export type ApiResponse<T> = { ok: true; data: T } | RequestFailure;
-export type SurveyRequestOptions = Omit<RequestInit, 'body'> & { body?: unknown; params?: Record<string, string> };
-export type ApiTransport = <T>(path: string, options?: SurveyRequestOptions) => Promise<ApiResponse<T>>;
 
 async function surveysOf<T>(response: Promise<ApiResponse<{ surveys: T[] }>>): Promise<ApiResponse<T[]>> {
   const result = await response;

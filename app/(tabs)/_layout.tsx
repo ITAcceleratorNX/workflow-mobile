@@ -1,4 +1,4 @@
-import { Tabs, useRouter, useSegments } from 'expo-router';
+import { Tabs, useRouter, useSegments, type Href } from 'expo-router';
 import React, { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,6 +10,7 @@ import { useStepsSync } from '@/hooks/use-steps-sync';
 import { openAppHref } from '@/lib/widgets/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { useDeepLinkStore } from '@/stores/deep-link-store';
+import { useReopenStore } from '@/stores/reopen-store';
 
 /** Совпадает с последним стопом градиента на `(tabs)/booking` — закрашивает запас под absolute BottomNav. */
 const BOOKING_TAB_SCENE_UNDERLAY = '#281504';
@@ -57,6 +58,12 @@ export default function TabLayout() {
     openAppHref(router, pendingPostAuthHref, 'push');
   }, [pendingPostAuthHref, setPendingPostAuthHref, isGuest, router]);
 
+  // Раздел, с которым приложение открылось заново после смены организации. Поверх главной: «Назад» ведёт на неё.
+  useEffect(() => {
+    const href = useReopenStore.getState().takeHref();
+    if (href !== null && href !== '/') router.push(href as Href, { withAnchor: true });
+  }, [router]);
+
   // Сбор данных шагомера (источник: iOS — Motion & Fitness / Core Motion, Android — счётчик шагов)
   usePedometer();
   // Синк шагов на сервер для пуш-уведомлений в фоне
@@ -98,6 +105,8 @@ export default function TabLayout() {
       <Tabs.Screen name="requests" options={{ title: 'Заявки' }} />
       <Tabs.Screen name="help" options={{ title: 'Сообщение' }} />
       <Tabs.Screen name="profile" options={{ title: 'Профиль' }} />
+      {/* Своей кнопки в панели нет: раздел открывается с главной. */}
+      <Tabs.Screen name="organizations" options={{ title: 'Организации', popToTopOnBlur: true }} />
     </Tabs>
   );
 }

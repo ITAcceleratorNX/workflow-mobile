@@ -9,6 +9,8 @@ import { TemporaryPasswordGate } from '@/components/auth/temporary-password-gate
 import { DeepLinkHost } from '@/components/deep-link-host';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { ForceUpdateGate } from '@/components/force-update-gate';
+import { WorkspaceFrame } from '@/components/organizations/workspace-frame';
+import { ReopenGate } from '@/components/reopen-gate';
 import { SleepSurveyGate } from '@/components/sleep-survey-gate';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { PushNotificationsHost } from '@/components/push-notifications-host';
@@ -37,17 +39,21 @@ export default function RootLayout() {
               <PushNotificationsHost />
               <WorkflowWidgetsHost />
               <SleepSurveyGate />
-              <Stack screenOptions={{ headerShown: false }}>
-                <Stack.Screen name="index" />
-                <Stack.Screen name="login/index" />
-                <Stack.Screen name="register/index" />
-                <Stack.Screen name="reset-password/index" />
-                <Stack.Screen name="privacy/index" />
-                <Stack.Screen name="(tabs)" />
-                <Stack.Screen name="client" options={{ presentation: 'card' }} />
-                <Stack.Screen name="steps" />
-                <Stack.Screen name="notifications" />
-              </Stack>
+              <ReopenGate>
+                <WorkspaceFrame>
+                  <Stack screenOptions={{ headerShown: false }}>
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="login/index" />
+                    <Stack.Screen name="register/index" />
+                    <Stack.Screen name="reset-password/index" />
+                    <Stack.Screen name="privacy/index" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="client" options={{ presentation: 'card' }} />
+                    <Stack.Screen name="steps" />
+                    <Stack.Screen name="notifications" />
+                  </Stack>
+                </WorkspaceFrame>
+              </ReopenGate>
             </TemporaryPasswordGate>
             <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
             <AppUpdateBanner />

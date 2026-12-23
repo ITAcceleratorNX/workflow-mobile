@@ -31,6 +31,9 @@ const NAV_ITEMS: { key: string; routeName: string; label: string; icon: 'home' |
   { key: 'profile', routeName: 'profile', label: 'Профиль', icon: 'person' },
 ];
 
+/** Разделы без своей кнопки: подсвечена та вкладка, с которой они открываются. */
+const OPENED_FROM: Readonly<Record<string, string>> = { organizations: 'index' };
+
 /**
  * Структурный тип вместо BottomTabBarProps: expo-router с SDK 57 поставляет
  * собственную копию типов bottom-tabs, несовместимую с @react-navigation.
@@ -86,7 +89,7 @@ export function BottomNav({ state, navigation }: BottomNavProps) {
       ]}
     >
       {NAV_ITEMS.map((item) => {
-        const isActive = currentRouteName === item.routeName;
+        const isActive = (OPENED_FROM[currentRouteName] ?? currentRouteName) === item.routeName;
         const color = isActive ? ACTIVE_COLOR : INACTIVE_COLOR;
         const badge = item.key === 'requests' ? formatRequestActionBadge(requestActionCount) : null;
         return (

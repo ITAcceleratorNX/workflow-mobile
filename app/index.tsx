@@ -24,8 +24,9 @@ export default function IndexScreen() {
   const setPendingRequestId = useDeepLinkStore((s) => s.setPendingRequestId);
   const pendingPostAuthHref = useDeepLinkStore((s) => s.pendingPostAuthHref);
   const setPendingPostAuthHref = useDeepLinkStore((s) => s.setPendingPostAuthHref);
-  const [isReady, setIsReady] = useState(false);
-  const [initialUrlChecked, setInitialUrlChecked] = useState(false);
+  // Приложение уже открывали: ни заставки, ни стартовой ссылки больше не ждём.
+  const [isReady, setIsReady] = useState(launchEnded);
+  const [initialUrlChecked, setInitialUrlChecked] = useState(launchEnded);
   const [initialRequestId, setInitialRequestId] = useState<number | null>(null);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';

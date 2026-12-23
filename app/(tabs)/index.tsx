@@ -45,6 +45,7 @@ type AdminCardKey =
   | 'office'
   | 'location-templates'
   | 'companies'
+  | 'organizations'
   | 'smart-home'
   | 'statistics'
   | 'news';
@@ -115,6 +116,7 @@ type ExecutorCardKey =
   | 'registration-requests'
   | 'location-templates'
   | 'companies'
+  | 'organizations'
   | 'users';
 
 const DEPARTMENT_HEAD_MANAGEMENT_CARDS: {
@@ -176,9 +178,15 @@ const MANAGER_MANAGEMENT_CARDS: {
   },
   {
     key: 'statistics',
-    title: 'Аналитика',
-    subtitle: 'Статистика и аналитика по заявкам',
+    title: 'Статистика',
+    subtitle: 'Заявки, сроки выполнения и оценки',
     icon: 'insert-chart-outlined',
+  },
+  {
+    key: 'organizations',
+    title: 'Организации',
+    subtitle: 'Заказчики, доступ и лимиты БЦ',
+    icon: 'lan',
   },
 ];
 
@@ -360,6 +368,9 @@ function ExecutorManagementScreen({
           break;
         case 'statistics':
           router.push('/manager/statistics');
+          break;
+        case 'organizations':
+          router.push('/organizations');
           break;
       }
     },
@@ -808,6 +819,8 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     borderRadius: 16,
     padding: 16,
+    // Место под стрелку: текст стоит над ней, а не под ней.
+    paddingBottom: 36,
   },
   adminCardHeader: {
     marginBottom: 12,

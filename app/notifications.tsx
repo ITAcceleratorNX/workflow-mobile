@@ -21,7 +21,7 @@ import {
   type NotificationCategory,
 } from '@/lib/notification-categories';
 import { taskDetailsHref, type TaskPushTarget } from '@/lib/push-notification-open';
-import { useAuthStore } from '@/stores/auth-store';
+import { currentVisit, useAuthStore } from '@/stores/auth-store';
 import { useNotificationCategoriesStore } from '@/stores/notification-categories-store';
 
 /**
@@ -148,19 +148,19 @@ function CategoryHistory({
 }) {
   const ui = useProductUi();
   const insets = useSafeAreaInsets();
-  const token = useAuthStore((s) => s.token);
-  const history = useNotificationCategoriesStore((s) => (s.ownerToken === token ? s.histories[category] : undefined));
+  const visit = useAuthStore(currentVisit);
+  const history = useNotificationCategoriesStore((s) => (s.owner === visit ? s.histories[category] : undefined));
   const items = useMemo(() => history?.items ?? [], [history?.items]);
   const rows = useMemo(() => historyRows(items), [items]);
 
   const retry = useCallback(() => {
-    if (token) void useNotificationCategoriesStore.getState().loadHistory(token, category);
-  }, [token, category]);
+    if (visit) void useNotificationCategoriesStore.getState().loadHistory(visit, category);
+  }, [visit, category]);
   useEffect(retry, [retry]);
 
   const loadOlder = useCallback(() => {
-    if (token) void useNotificationCategoriesStore.getState().loadOlder(token, category);
-  }, [token, category]);
+    if (visit) void useNotificationCategoriesStore.getState().loadOlder(visit, category);
+  }, [visit, category]);
 
   if (items.length === 0) {
     return (
