@@ -34,6 +34,11 @@ export function networkFailure(path: string, error: unknown): { ok: false; error
   return { ok: false, error: NETWORK_FAILURE_MESSAGE };
 }
 
+/** Подсказка под заголовком ошибки: без сети говорим, что делать; технический текст сервера не показываем. */
+export function connectionHint(error: string): string | undefined {
+  return error === NETWORK_FAILURE_MESSAGE ? error : undefined;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 

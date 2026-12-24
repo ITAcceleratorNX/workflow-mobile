@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { formatServiceCategoryDisplayName } from '@/constants/requests';
+import { useScopedState } from '@/hooks/use-scoped-state';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import type { ServiceCategory , SubRequest } from '@/lib/api';
 
@@ -27,7 +28,7 @@ export function RedirectModal({
   loading = false,
   error,
 }: RedirectModalProps) {
-  const [categoryId, setCategoryId] = useState('');
+  const [categoryId, setCategoryId] = useScopedState(JSON.stringify([visible, subRequest?.id]), '');
   const text = useThemeColor({}, 'text');
   const textMuted = useThemeColor({}, 'textMuted');
   const border = useThemeColor({}, 'border');
@@ -40,17 +41,15 @@ export function RedirectModal({
       label: formatServiceCategoryDisplayName(c.name),
     }));
 
+  // Закрывает окно экран — после успеха. При отказе окно остаётся: видны причина и введённое.
   const handleSubmit = async () => {
     const id = parseInt(categoryId, 10);
     if (!id) return;
     await onSubmit(id);
-    setCategoryId('');
-    onClose();
   };
 
   const handleClose = () => {
-    setCategoryId('');
-    onClose();
+    if (!loading) onClose();
   };
 
   if (!subRequest) return null;

@@ -1,7 +1,8 @@
 import { networkFailure } from '@/lib/api-errors';
 import type { CategoryNotification, CategorySummary, NotificationCategory } from '@/lib/notification-categories';
 import { config } from '@/lib/config';
-import { fetchWithSession, getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken, sessionEndedMessage } from '@/lib/session';
+import { useAuthStore } from '@/stores/auth-store';
 
 const { apiBaseUrl } = config;
 
@@ -55,7 +56,7 @@ async function authRequest<T>(
     if (res.status === 401) {
       return {
         ok: false,
-        error: 'Сессия истекла. Войдите снова.',
+        error: sessionEndedMessage(),
         unauthorized: true,
       };
     }
@@ -93,14 +94,23 @@ export async function updateOwnProfile(
   });
 }
 
+/**
+ * Свой пароль. `currentPassword` не нужен, когда меняют временный (`must_change_password`). Прежний токен после смены
+ * не действует, поэтому новый из ответа сразу занимает его место.
+ */
 export async function changePassword(data: {
-  currentPassword: string;
+  currentPassword?: string;
   newPassword: string;
-}): Promise<ProfileApiResult<unknown>> {
-  return authRequest('/users/change-password', {
+}): Promise<ProfileApiResult<{ token: string }>> {
+  const result = await authRequest<{ token: string }>('/users/change-password', {
     method: 'POST',
     body: JSON.stringify(data),
   });
+  if (result.ok) {
+    const { refreshToken, setTokens } = useAuthStore.getState();
+    setTokens(result.data.token, refreshToken);
+  }
+  return result;
 }
 
 export async function sendEmailVerificationCode(

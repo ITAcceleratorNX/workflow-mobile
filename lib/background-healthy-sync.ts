@@ -15,7 +15,7 @@ import { config } from '@/lib/config';
 import { moodEnergyToApiLevel, moodStressToApiLevel } from '@/lib/healthy-sync-map';
 import { parseEnergyFromMoodFile, parseStressFromMoodFile } from '@/lib/mood-persist-parse';
 import { fetchStepsTodayFromPedometer, parsePersisted } from '@/lib/background-sync-utils';
-import { getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken } from '@/lib/session';
 
 export const BACKGROUND_HEALTHY_TASK = 'background-healthy-sync';
 
@@ -153,18 +153,15 @@ async function sendHealthySync(args: {
   metrics: HealthyMetricRow[];
 }): Promise<boolean> {
   const url = `${config.apiBaseUrl}/healthy/sync`;
-  const res = await fetch(url, {
+  const res = await fetchWithSession(url, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${args.token}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       version: HEALTHY_API_VERSION,
       profile: args.profile,
       metrics: args.metrics,
     }),
-  });
+  }, args.token);
   return res.ok;
 }
 

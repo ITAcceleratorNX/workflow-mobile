@@ -11,13 +11,14 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { useGuestDemoStore } from '@/stores/guest-demo-store';
-import { getPublicBooking, type MeetingRoomBooking } from '@/lib/api';
+import { getBooking, type MeetingRoomBooking } from '@/lib/api';
 import { getBookingConfirmationWebUrl } from '@/lib/booking-web-url';
 import {
   formatBookingDurationRu,
   formatDisplayDateFromIso,
   formatTimeOnly,
 } from '@/lib/dateTimeUtils';
+import { bookingCardErrorMessage } from '@/lib/office-bookings';
 
 export default function BookingQrScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -38,8 +39,8 @@ export default function BookingQrScreen() {
       const room = guest.meetingRoom;
       return { ...guest, company_name: guest.company_name ?? null, meetingRoom: room, meeting_room: room, office: room?.office } as MeetingRoomBooking;
     }
-    const response = await getPublicBooking(numId);
-    if (!response.ok) throw new Error(response.error || 'Не удалось загрузить бронирование');
+    const response = await getBooking(numId);
+    if (!response.ok) throw new Error(bookingCardErrorMessage(response.status, response.error));
     return response.data;
   }, [id, guestBookings]);
   const { data: booking, loading, error } = useAsyncResource<MeetingRoomBooking | null>(loadBooking, null);
@@ -72,16 +73,17 @@ export default function BookingQrScreen() {
   const office = booking.office || booking.meetingRoom?.office || booking.meeting_room?.office;
   const room = booking.meetingRoom || booking.meeting_room;
   const durationLabel = formatBookingDurationRu(booking.start_time, booking.end_time);
-  /** В браузере по ссылке подтягиваются актуальные данные с сервера; для демо-брони остаётся JSON для сканера в приложении. */
-  const confirmationWebUrl =
-    booking.id > 0 ? getBookingConfirmationWebUrl(booking.id) : '';
+  const confirmationWebUrl = booking.public_token
+    ? getBookingConfirmationWebUrl({ id: booking.id, token: booking.public_token })
+    : '';
+  /** В демо-режиме токена нет, и бронь описана прямо в коде. Пусто — бронь оформил другой человек. */
   const qrPayload =
     booking.id > 0
       ? confirmationWebUrl
       : JSON.stringify({
           bookingId: booking.id,
           roomId: booking.meeting_room_id,
-          tablesRemaining: (booking as any).tables_remaining ?? room?.capacity ?? 0,
+          tablesRemaining: booking.tables_remaining ?? room?.capacity ?? 0,
         });
 
   return (
@@ -146,49 +148,57 @@ export default function BookingQrScreen() {
               Продолжительность: {durationLabel}
             </ThemedText>
           )}
-          {'tables_remaining' in booking && (booking as any).tables_remaining != null && (
+          {booking.tables_remaining != null && (
             <ThemedText style={[styles.tablesRemaining, { color: textColor }]}>
-              Столов осталось: {(booking as any).tables_remaining}
+              Столов осталось: {booking.tables_remaining}
             </ThemedText>
           )}
         </View>
 
-        <View style={[styles.qrCard, { backgroundColor: cardBackground }]}>
-          <View style={styles.qrStubOuter}>
-            <View style={styles.qrStubInner}>
-              <QRCode
-                value={qrPayload}
-                size={180}
-                backgroundColor="#FFFFFF"
-                color="#000000"
-              />
+        {qrPayload ? (
+          <>
+            <View style={[styles.qrCard, { backgroundColor: cardBackground }]}>
+              <View style={styles.qrStubOuter}>
+                <View style={styles.qrStubInner}>
+                  <QRCode
+                    value={qrPayload}
+                    size={180}
+                    backgroundColor="#FFFFFF"
+                    color="#000000"
+                  />
+                </View>
+              </View>
+              <ThemedText style={[styles.qrHint, { color: mutedColor }]}>
+                Покажите этот QR-код на охране или ресепшене для подтверждения брони.
+              </ThemedText>
             </View>
-          </View>
-          <ThemedText style={[styles.qrHint, { color: mutedColor }]}>
-            Покажите этот QR-код на охране или ресепшене для подтверждения брони.
-          </ThemedText>
-        </View>
 
-        <Pressable
-          style={styles.shareButton}
-          onPress={() =>
-            Share.share(
-              confirmationWebUrl
-                ? {
-                    title: 'Бронирование переговорной',
-                    message: confirmationWebUrl,
-                    url: confirmationWebUrl,
-                  }
-                : {
-                    title: 'Бронирование переговорной',
-                    message: 'Бронирование в демо-режиме',
-                  }
-            )
-          }
-        >
-          <MaterialIcons name="share" size={18} color="#FFFFFF" />
-          <ThemedText style={styles.shareButtonText}>Поделиться ссылкой</ThemedText>
-        </Pressable>
+            <Pressable
+              style={styles.shareButton}
+              onPress={() =>
+                Share.share(
+                  confirmationWebUrl
+                    ? {
+                        title: 'Бронирование переговорной',
+                        message: confirmationWebUrl,
+                        url: confirmationWebUrl,
+                      }
+                    : {
+                        title: 'Бронирование переговорной',
+                        message: 'Бронирование в демо-режиме',
+                      }
+                )
+              }
+            >
+              <MaterialIcons name="share" size={18} color="#FFFFFF" />
+              <ThemedText style={styles.shareButtonText}>Поделиться ссылкой</ThemedText>
+            </Pressable>
+          </>
+        ) : (
+          <View style={[styles.card, { backgroundColor: cardBackground }]}>
+            <ThemedText style={[styles.errorText, { color: mutedColor }]}>QR-код доступен только автору брони.</ThemedText>
+          </View>
+        )}
       </ScrollView>
     </ThemedView>
   );

@@ -30,6 +30,7 @@ import {
   showForegroundPushesOnAndroid,
   watchPushTokenRefresh,
 } from '@/lib/pushNotifications';
+import { launchEnded } from '@/lib/launch';
 import { completeUserTask, remindUserTask } from '@/lib/user-tasks-api';
 import { waitForAuthHydrated } from '@/lib/wait-auth-hydrated';
 import { useToast } from '@/context/toast-context';
@@ -335,7 +336,7 @@ export function usePushNotifications(): void {
     let cancelled = false;
     (async () => {
       const last = await Notifications.getLastNotificationResponseAsync();
-      if (cancelled || !last) return;
+      if (cancelled || !last || launchEnded()) return;
       await handleNotificationResponse(last, true);
     })();
     return () => {

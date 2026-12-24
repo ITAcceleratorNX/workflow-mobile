@@ -105,17 +105,14 @@ export function AssignExecutorsModal({
     setNewExecutorId('');
   };
 
+  // Закрывает окно экран — после успеха. При отказе окно остаётся: видны причина и введённое.
   const handleSubmit = async () => {
     if (!canSubmit) return;
     await onSubmit(selected.map((e) => ({ id: e.id, role: e.role })));
-    setSelected([]);
-    onClose();
   };
 
   const handleClose = () => {
-    setSelected([]);
-    setNewExecutorId('');
-    onClose();
+    if (!loading) onClose();
   };
 
   if (!subRequest) return null;

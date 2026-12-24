@@ -10,49 +10,7 @@ import { ScreenHeader } from '@/components/ui';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { useToast } from '@/context/toast-context';
 import { scanBookingQRCode } from '@/lib/api';
-
-function normalizeBookingId(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value)) {
-    return value;
-  }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const n = parseInt(value.trim(), 10);
-    if (!Number.isNaN(n) && Number.isInteger(n)) return n;
-  }
-  return undefined;
-}
-
-/** Извлекает ID бронирования из JSON, URL или строки цифр (payload уже trim). */
-function parseBookingIdFromQrPayload(trimmed: string): number | undefined {
-  if (!trimmed) return undefined;
-
-  try {
-    const parsed = JSON.parse(trimmed) as { bookingId?: unknown; booking_id?: unknown };
-    const id = normalizeBookingId(parsed?.bookingId ?? parsed?.booking_id);
-    if (id !== undefined) return id;
-  } catch {
-    // не JSON
-  }
-
-  const slashMatch = trimmed.match(/\/booking\/(\d+)/i) ?? trimmed.match(/booking\/(\d+)/i);
-  if (slashMatch) {
-    const id = parseInt(slashMatch[1], 10);
-    if (Number.isInteger(id)) return id;
-  }
-
-  const qpMatch = /(?:^|[?&#])(?:bookingId|booking_id|id)=(\d+)/i.exec(trimmed);
-  if (qpMatch) {
-    const id = parseInt(qpMatch[1], 10);
-    if (Number.isInteger(id)) return id;
-  }
-
-  if (/^-?\d+$/.test(trimmed)) {
-    const id = parseInt(trimmed, 10);
-    if (Number.isInteger(id)) return id;
-  }
-
-  return undefined;
-}
+import { readBookingTicket } from '@/lib/booking-qr';
 
 function getScanPayload(result: BarcodeScanningResult): string {
   const raw = (result.data ?? result.raw ?? '').trim();
@@ -166,12 +124,10 @@ export default function ExecutorScanQrScreen() {
       setScanned(true);
 
       try {
-        const bookingId = parseBookingIdFromQrPayload(payload);
-        if (bookingId === undefined) {
-          throw new Error('В QR нет ID бронирования. Покажите QR с экрана бронирования.');
-        }
+        const ticket = readBookingTicket(payload);
+        if (!ticket) throw new Error('Это не QR брони. Покажите QR с экрана бронирования.');
 
-        const res = await scanBookingQRCode(bookingId);
+        const res = await scanBookingQRCode(ticket);
         if (!res.ok) throw new Error(res.error);
 
         show({

@@ -23,6 +23,7 @@ import {
   deleteRejectedRegistrationRequest,
   getServiceCategories,
 } from '@/lib/api';
+import { ROLE_TRANSLATIONS } from '@/constants/profile';
 import { formatServiceCategoryDisplayName } from '@/constants/requests';
 import { formatRequestDate } from '@/lib/dateTimeUtils';
 import {
@@ -33,14 +34,6 @@ import {
 } from '@/lib/executor-office-access';
 
 type TabType = 'requests' | 'management';
-
-const ROLE_LABELS: Record<string, string> = {
-  client: 'Клиент',
-  'admin-worker': 'Администратор офиса',
-  'department-head': 'Офис менеджер',
-  executor: 'Исполнитель',
-  manager: 'Руководитель',
-};
 
 /** Статусы запросов на регистрацию (отдельно от статусов заявок) */
 const REGISTRATION_STATUS_LABELS: Record<string, string> = {
@@ -435,7 +428,7 @@ export default function AdminWorkerUsersScreen() {
                     Офис: {req.office?.name ?? '—'}
                   </ThemedText>
                   <ThemedText style={[styles.requestMeta, { color: textMuted }]}>
-                    Роль: {ROLE_LABELS[req.role] ?? req.role}
+                    Роль: {ROLE_TRANSLATIONS[req.role] ?? req.role}
                   </ThemedText>
                   {req.role === 'client' && (
                     <ThemedText style={[styles.requestMeta, { color: textMuted }]}>

@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
+import { useMemo, useState, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -17,8 +17,9 @@ import { ThemedView } from '@/components/themed-view';
 import { Button, PageLoader, ScreenHeader, Select } from '@/components/ui';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ClientSurveyCard } from '@/components/surveys/client-survey-card';
+import { useNewsFeed } from '@/hooks/use-news-feed';
 import { useThemeColor } from '@/hooks/use-theme-color';
-import { NEWS_ITEMS } from '@/constants/news';
+import { connectionHint } from '@/lib/api-errors';
 import { getNewsAll } from '@/lib/news-api';
 import type { NewsDisplayItem } from '@/lib/news-api';
 import { emptyReactionCounts } from '@/lib/news-reactions';
@@ -117,8 +118,7 @@ export default function NewsScreen() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDate, setFilterDate] = useState('all');
-  const [newsList, setNewsList] = useState<NewsDisplayItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: newsList, setData: setNewsList, loading, error: newsError, refresh: reloadNews } = useNewsFeed(getNewsAll);
   const [activeTabState, setActiveTabState] = useState<NewsTab>(() => tab === 'surveys' ? 'surveys' : 'news');
   const activeTab: NewsTab = tab === 'surveys' ? 'surveys' : activeTabState;
   const [surveys, setSurveys] = useState<ClientSurvey[] | null>(null);
@@ -152,27 +152,6 @@ export default function NewsScreen() {
       return () => { surveyRequestId.current += 1; };
     }, [loadSurveys])
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    getNewsAll().then((res) => {
-      if (cancelled) return;
-      if (res.ok) setNewsList(res.data);
-      else setNewsList(NEWS_ITEMS.map((i) => ({
-        id: i.id,
-        tag: i.tag || 'Новость',
-        title: i.title,
-        desc: i.desc,
-        image: i.image,
-        date: i.date,
-        view_count: 0,
-        reaction_counts: emptyReactionCounts(),
-        my_reaction: null,
-      })));
-      setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, []);
 
   const todayKey = formatDateForApi(new Date());
 
@@ -212,7 +191,7 @@ export default function NewsScreen() {
     (newsId: string, patch: { reaction_counts: NewsReactionCounts; my_reaction: NewsReactionKind | null }) => {
       setNewsList((l) => l.map((it) => (it.id === newsId ? { ...it, ...patch } : it)));
     },
-    []
+    [setNewsList]
   );
 
   const renderItem = useCallback(
@@ -298,6 +277,15 @@ export default function NewsScreen() {
           <ActivityIndicator size="large" color={primary} />
           <ThemedText style={[styles.loadingText, { color: headerSubtitle }]}>Загрузка...</ThemedText>
         </View>
+      ) : newsError ? (
+        <View style={styles.feedback}>
+          <EmptyState
+            icon="error-outline"
+            title="Не удалось загрузить новости"
+            description={connectionHint(newsError)}
+            action={<Button title="Повторить" onPress={() => void reloadNews()} size="compact" variant="outline" />}
+          />
+        </View>
       ) : (
         <FlatList
           data={filteredItems}
@@ -317,7 +305,7 @@ export default function NewsScreen() {
           <PageLoader size={64} />
         </View>
       ) : surveysError && surveys === null ? (
-        <View style={styles.surveysFeedback}>
+        <View style={styles.feedback}>
           <EmptyState
             icon="error-outline"
             title="Не удалось загрузить опросы"
@@ -385,7 +373,7 @@ const styles = StyleSheet.create({
   tabText: { fontSize: 15, fontWeight: '500' },
   tabDot: { width: 6, height: 6, borderRadius: 3 },
   surveysLoading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  surveysFeedback: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
+  feedback: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
   surveyListContent: { paddingHorizontal: 16, paddingTop: 0, gap: 12 },
   surveySeparator: { height: 0 },
   surveyEmpty: { paddingTop: 136, maxWidth: 320, alignSelf: 'center' },

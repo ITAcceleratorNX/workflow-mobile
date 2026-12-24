@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { AppState } from 'react-native';
 
-import { useAuthStore } from '@/stores/auth-store';
+import { currentVisit, useAuthStore } from '@/stores/auth-store';
 import { useNotificationCategoriesStore } from '@/stores/notification-categories-store';
 
 /**
@@ -11,18 +11,18 @@ import { useNotificationCategoriesStore } from '@/stores/notification-categories
  * когда экран снова виден, при возврате приложения и при новом push в открытом приложении.
  */
 export function useNotificationSummary() {
-  const token = useAuthStore((s) => s.token);
-  const ownerToken = useNotificationCategoriesStore((s) => s.ownerToken);
+  const visit = useAuthStore(currentVisit);
+  const owner = useNotificationCategoriesStore((s) => s.owner);
   const summary = useNotificationCategoriesStore((s) => s.summary);
   const loading = useNotificationCategoriesStore((s) => s.summaryLoading);
   const error = useNotificationCategoriesStore((s) => s.summaryError);
 
   const refresh = useCallback(() => {
-    if (token) void useNotificationCategoriesStore.getState().refreshSummary(token);
-  }, [token]);
+    if (visit) void useNotificationCategoriesStore.getState().refreshSummary(visit);
+  }, [visit]);
 
   useEffect(() => {
-    if (!token) {
+    if (!visit) {
       useNotificationCategoriesStore.getState().reset();
       return;
     }
@@ -34,11 +34,11 @@ export function useNotificationSummary() {
       appState.remove();
       received.remove();
     };
-  }, [token, refresh]);
+  }, [visit, refresh]);
 
   useFocusEffect(refresh);
 
-  const own = ownerToken === token ? summary : null;
+  const own = owner === visit ? summary : null;
   return {
     summary: own,
     categories: own?.categories ?? [],

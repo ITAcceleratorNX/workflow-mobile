@@ -1,10 +1,11 @@
 import { failureFromResponse, networkFailure, type RequestFailure } from '@/lib/api-errors';
 import { formatExecutorSpecialty } from '@/constants/requests';
+import type { BookingTicket } from '@/lib/booking-qr';
 import { config } from '@/lib/config';
 import { readExecutorOfficeAccess, type ExecutorOfficeAccess } from '@/lib/executor-office-access';
 import { formDataFile } from '@/lib/form-data-file';
 import { isRequestStateMutation, notifyRequestStateChanged } from '@/lib/request-action-count';
-import { fetchWithSession, getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken, sessionEndedMessage } from '@/lib/session';
 
 const { apiBaseUrl } = config;
 
@@ -132,7 +133,7 @@ export async function request<T>(
   try {
     console.log(`[API] ${init.method || 'GET'} ${path}`, { hasToken: !!token });
     // Access-токен истёк — fetchWithSession продлит сессию и повторит запрос.
-    const res = token ? await fetchWithSession(url, { ...init, headers }, token) : await fetch(url, { ...init, headers });
+    const res = await fetchWithSession(url, { ...init, headers }, token);
     // Заявка сдвинулась по маршруту — бейдж «Заявки» перечитывает число.
     if (res.ok && isRequestStateMutation(init.method, path)) notifyRequestStateChanged();
     if (res.status === 204) return { ok: true, data: undefined as T };
@@ -144,7 +145,7 @@ export async function request<T>(
         console.error(`[API Error] ${path}:`, res.status, data);
       }
       if (res.status === 401) {
-        return { ok: false, error: 'Сессия истекла. Войдите снова.', status: 401 };
+        return { ok: false, error: sessionEndedMessage(), status: 401 };
       }
       return failureFromResponse(res.status, data, res.headers.get('Retry-After'));
     }
@@ -152,36 +153,6 @@ export async function request<T>(
   } catch (e) {
     // Отмену заказал вызывающий: это не сбой сети, в лог её не пишем.
     if (init.signal?.aborted) return { ok: false, error: 'Запрос отменён', aborted: true };
-    return networkFailure(path, e);
-  }
-}
-
-/** Отправка FormData (для multipart: офисы с фото, фото комнат). Не задавать Content-Type. */
-async function requestFormData<T>(
-  path: string,
-  formData: FormData,
-  method: 'POST' | 'PUT' = 'POST'
-): Promise<{ data: T; ok: true } | { error: string; ok: false }> {
-  const url = `${apiBaseUrl}${path}`;
-  const token = await getAccessToken();
-  try {
-    const res = token
-      ? await fetchWithSession(url, { method, body: formData }, token)
-      : await fetch(url, { method, body: formData });
-    if (res.status === 204) return { ok: true, data: undefined as T };
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (res.status === 401) {
-        return { ok: false, error: 'Сессия истекла. Войдите снова.' };
-      }
-      const error =
-        (data as { error?: string })?.error ||
-        (data as { message?: string })?.message ||
-        'Произошла ошибка';
-      return { ok: false, error };
-    }
-    return { ok: true, data: data as T };
-  } catch (e) {
     return networkFailure(path, e);
   }
 }
@@ -254,103 +225,6 @@ export async function getOfficeById(
   const result = await request<Office>(`/offices/${id}`);
   if (result.ok) return { ok: true, data: result.data };
   return { ok: false, error: result.error };
-}
-
-export async function getOfficeRooms(officeId: number): Promise<
-  { ok: true; data: MeetingRoom[] } | { ok: false; error: string }
-> {
-  const result = await request<MeetingRoom[]>(`/offices/${officeId}/rooms`);
-  if (!result.ok) return { ok: false, error: result.error };
-  const data = result.data;
-  const list = Array.isArray(data) ? data : [];
-  return { ok: true, data: list };
-}
-
-export async function updateOfficeWorkingHours(
-  officeId: number,
-  body: {
-    working_hours_start: string; // "HH:mm:ss"
-    working_hours_end: string;
-    auto_track_enabled: boolean;
-  }
-): Promise<{ ok: true; data: Office } | { ok: false; error: string }> {
-  const result = await request<Office>(`/offices/${officeId}/working-hours`, {
-    method: 'PATCH',
-    body: JSON.stringify(body),
-  });
-  if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, data: result.data! };
-}
-
-export async function updateOffice(
-  id: number,
-  body: Partial<
-    Pick<
-      Office,
-      | 'name'
-      | 'city'
-      | 'address'
-      | 'block'
-      | 'floor'
-      | 'lat'
-      | 'lon'
-      | 'working_hours_start'
-      | 'working_hours_end'
-      | 'auto_track_enabled'
-    >
-  >
-): Promise<{ ok: true; data: Office } | { ok: false; error: string }> {
-  const result = await request<Office>(`/offices/${id}`, {
-    method: 'PUT',
-    body: JSON.stringify(body),
-  });
-  if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, data: result.data! };
-}
-
-export async function createOffice(body: {
-  name: string;
-  address: string;
-  city: string;
-  block?: string | null;
-  floor?: number | null;
-  lat?: number | null;
-  lon?: number | null;
-  working_hours_start?: string;
-  working_hours_end?: string;
-  auto_track_enabled?: boolean;
-}): Promise<{ ok: true; data: Office } | { ok: false; error: string }> {
-  const result = await request<Office>('/offices', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-  if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, data: result.data! };
-}
-
-/** Создать офис с фото (FormData). Использовать при выборе фото через image picker. */
-export async function createOfficeWithPhoto(
-  formData: FormData
-): Promise<{ ok: true; data: Office } | { ok: false; error: string }> {
-  const result = await requestFormData<Office>('/offices', formData, 'POST');
-  if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, data: result.data! };
-}
-
-/** Обновить офис с фото (FormData). Передавать name, address, city и опционально photo. */
-export async function updateOfficeWithPhoto(
-  id: number,
-  formData: FormData
-): Promise<{ ok: true; data: Office } | { ok: false; error: string }> {
-  const result = await requestFormData<Office>(`/offices/${id}`, formData, 'PUT');
-  if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, data: result.data! };
-}
-
-export async function deleteOffice(id: number): Promise<{ ok: true } | { ok: false; error: string }> {
-  const result = await request<undefined>(`/offices/${id}`, { method: 'DELETE' });
-  if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true };
 }
 
 /** Шаблон локации офиса (блок / этаж / помещение) из БД */
@@ -1358,7 +1232,7 @@ export async function uploadRequestPhotos(
   try {
     const url = `${config.apiBaseUrl}/request-photos/${groupId}/photos`;
     const init: RequestInit = { method: 'POST', body: formData };
-    const res = token ? await fetchWithSession(url, init, token) : await fetch(url, init);
+    const res = await fetchWithSession(url, init, token);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const err =
@@ -1439,7 +1313,7 @@ export async function assignExecutorsToRequest(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ executors }),
     };
-    const res = token ? await fetchWithSession(url, init, token) : await fetch(url, init);
+    const res = await fetchWithSession(url, init, token);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const details = (data as { details?: { field?: string; message?: string }[] })?.details;
@@ -1482,7 +1356,7 @@ export async function createRequestGroup(
   try {
     const url = `${config.apiBaseUrl}/request-groups`;
     const init: RequestInit = { method: 'POST', body: formData };
-    const res = token ? await fetchWithSession(url, init, token) : await fetch(url, init);
+    const res = await fetchWithSession(url, init, token);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err =
@@ -2419,6 +2293,10 @@ export interface MeetingRoomBooking {
   client?: { id: number; full_name?: string | null; phone?: string | null; role?: string | null } | null;
   /** Пожелания к подготовке переговорной (необязательно). */
   comment?: string | null;
+  /** Остаток столов: его уменьшает скан QR. */
+  tables_remaining?: number | null;
+  /** Токен для QR и ссылки гостю: сервис отдаёт его только автору брони. */
+  public_token?: string;
 }
 
 export interface RoomAvailabilitySlot {
@@ -2441,25 +2319,17 @@ export interface ScanBookingQrResponse {
 }
 
 export async function scanBookingQRCode(
-  bookingId: number
+  ticket: BookingTicket
 ): Promise<{ ok: true; data: ScanBookingQrResponse } | { ok: false; error: string }> {
   const result = await request<ScanBookingQrResponse>('/meeting-room-bookings/scan-qr', {
     method: 'POST',
-    body: JSON.stringify({ bookingId }),
+    body: JSON.stringify(ticket),
   });
   if (result.ok) return { ok: true, data: result.data };
   return { ok: false, error: result.error };
 }
 
-export async function getPublicBooking(
-  bookingId: number
-): Promise<{ ok: true; data: MeetingRoomBooking } | { ok: false; error: string }> {
-  const result = await request<MeetingRoomBooking>(`/meeting-room-bookings/${bookingId}/public`);
-  if (result.ok) return { ok: true, data: result.data };
-  return { ok: false, error: result.error };
-}
-
-/** Карточка брони для вошедшего (переход из push): доступ по роли и офису проверяет сервер. */
+/** Карточка брони для вошедшего: доступ по роли и офису проверяет сервер. Автору он отвечает вместе с токеном для QR. */
 export async function getBooking(
   bookingId: number
 ): Promise<{ ok: true; data: MeetingRoomBooking } | { ok: false; error: string; status?: number }> {
@@ -2500,56 +2370,6 @@ export async function getMeetingRooms(officeId?: number): Promise<
     : '/meeting-rooms';
   const result = await request<MeetingRoom[]>(path);
   if (result.ok) return { ok: true, data: Array.isArray(result.data) ? result.data : [] };
-  return { ok: false, error: result.error };
-}
-
-export async function createMeetingRoom(body: {
-  name: string;
-  office_id: number;
-  floor?: number;
-  capacity?: number;
-  room_type?: string;
-  description?: string | null;
-  equipment?: string[];
-}): Promise<
-  { ok: true; data: MeetingRoom } | { ok: false; error: string }
-> {
-  const payload = {
-    ...(body.equipment != null && { equipment: body.equipment }),
-    name: body.name.trim(),
-    office_id: body.office_id,
-    floor: body.floor ?? 0,
-    capacity: body.capacity ?? 1,
-    ...(body.room_type != null && { room_type: body.room_type }),
-    ...(body.description != null && { description: body.description }),
-  };
-  const result = await request<MeetingRoom>('/meeting-rooms', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-  if (result.ok) return { ok: true, data: result.data! };
-  return { ok: false, error: result.error };
-}
-
-export async function updateMeetingRoom(
-  id: number,
-  body: Partial<Pick<MeetingRoom, 'name' | 'floor' | 'capacity' | 'room_type' | 'description' | 'equipment'>>
-): Promise<
-  { ok: true; data: MeetingRoom } | { ok: false; error: string }
-> {
-  const result = await request<MeetingRoom>(`/meeting-rooms/${id}`, {
-    method: 'PUT',
-    body: JSON.stringify(body),
-  });
-  if (result.ok) return { ok: true, data: result.data! };
-  return { ok: false, error: result.error };
-}
-
-export async function deleteMeetingRoom(id: number): Promise<
-  { ok: true } | { ok: false; error: string }
-> {
-  const result = await request<undefined>(`/meeting-rooms/${id}`, { method: 'DELETE' });
-  if (result.ok) return { ok: true };
   return { ok: false, error: result.error };
 }
 

@@ -18,7 +18,9 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { formatPhone, PHONE_REGEX } from '@/lib';
-import { resetPassword, sendVerificationCode, verifyCode } from '@/lib/auth';
+import { AccessSuspendedError, resetPassword, sendVerificationCode, verifyCode } from '@/lib/auth';
+import { newPasswordProblem } from '@/lib/new-password';
+import { useAuthStore } from '@/stores/auth-store';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -109,12 +111,9 @@ export default function ResetPasswordScreen() {
 
   const handleResetPassword = async () => {
     setError('');
-    if (!newPassword || newPassword.length < 6) {
-      setError('Пароль должен содержать минимум 6 символов');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('Пароли не совпадают');
+    const problem = newPasswordProblem(newPassword, confirmPassword);
+    if (problem) {
+      setError(problem);
       return;
     }
     setLoading(true);
@@ -122,6 +121,11 @@ export default function ResetPasswordScreen() {
       await resetPassword(phone, verificationCode, newPassword);
       setStep(4);
     } catch (e) {
+      if (e instanceof AccessSuspendedError) {
+        useAuthStore.getState().suspend(e.suspension);
+        router.replace('/login');
+        return;
+      }
       setError(e instanceof Error ? e.message : 'Ошибка при сбросе пароля. Попробуйте позже.');
     } finally {
       setLoading(false);

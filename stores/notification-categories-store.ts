@@ -19,17 +19,17 @@ export interface CategoryHistoryState {
 }
 
 interface NotificationCategoriesState {
-  /** Чьи данные лежат в store: при смене пользователя всё сбрасывается. */
-  ownerToken: string | null;
+  /** Чьи данные лежат в store (`visitKey`): при смене пользователя или организации всё сбрасывается. */
+  owner: string | null;
   summary: CategorySummary | null;
   summaryLoading: boolean;
   summaryError: string | null;
   histories: Partial<Record<NotificationCategory, CategoryHistoryState>>;
-  refreshSummary: (token: string) => Promise<void>;
+  refreshSummary: (visit: string) => Promise<void>;
   /** Первая страница категории заново (вход в категорию, возврат на экран). */
-  loadHistory: (token: string, category: NotificationCategory) => Promise<void>;
+  loadHistory: (visit: string, category: NotificationCategory) => Promise<void>;
   /** Следующая, более ранняя страница. */
-  loadOlder: (token: string, category: NotificationCategory) => Promise<void>;
+  loadOlder: (visit: string, category: NotificationCategory) => Promise<void>;
   /**
    * Открытие одного уведомления. Прочтение сохраняет сервер; счётчики и запись меняются только
    * после его ответа, чтобы приложение не показывало несохранённое прочтение. false — не сохранено.
@@ -40,16 +40,16 @@ interface NotificationCategoriesState {
 
 const EMPTY_HISTORY: CategoryHistoryState = { items: [], page: 0, hasMore: true, loading: false, error: null };
 
-let summaryInFlight: { token: string; promise: Promise<void> } | null = null;
+let summaryInFlight: { visit: string; promise: Promise<void> } | null = null;
 
 function syncAppBadge(summary: CategorySummary) {
   void setBadgeCount(summary.unread_count).catch(() => {});
 }
 
 export const useNotificationCategoriesStore = create<NotificationCategoriesState>((set, get) => {
-  const bind = (token: string) => {
-    if (get().ownerToken !== token) {
-      set({ ownerToken: token, summary: null, summaryLoading: false, summaryError: null, histories: {} });
+  const bind = (visit: string) => {
+    if (get().owner !== visit) {
+      set({ owner: visit, summary: null, summaryLoading: false, summaryError: null, histories: {} });
     }
   };
 
@@ -58,12 +58,12 @@ export const useNotificationCategoriesStore = create<NotificationCategoriesState
       histories: { ...state.histories, [category]: { ...(state.histories[category] ?? EMPTY_HISTORY), ...patch } },
     }));
 
-  const loadPage = async (token: string, category: NotificationCategory, page: number) => {
+  const loadPage = async (visit: string, category: NotificationCategory, page: number) => {
     // История может открыться по ссылке раньше сводки: привязка к пользователю — здесь же.
-    bind(token);
+    bind(visit);
     patchHistory(category, { loading: true, error: null });
     const result = await fetchCategoryHistory(category, page);
-    if (get().ownerToken !== token) return;
+    if (get().owner !== visit) return;
     if (!result.ok) {
       patchHistory(category, { loading: false, error: result.unauthorized ? null : result.error });
       return;
@@ -80,20 +80,20 @@ export const useNotificationCategoriesStore = create<NotificationCategoriesState
   };
 
   return {
-    ownerToken: null,
+    owner: null,
     summary: null,
     summaryLoading: false,
     summaryError: null,
     histories: {},
 
-    refreshSummary: (token) => {
+    refreshSummary: (visit) => {
       // Колокольчик и экран уведомлений обновляются вместе: один запрос на всех.
-      if (summaryInFlight?.token === token) return summaryInFlight.promise;
-      bind(token);
+      if (summaryInFlight?.visit === visit) return summaryInFlight.promise;
+      bind(visit);
       set({ summaryLoading: true, summaryError: null });
       const promise = fetchNotificationSummary()
         .then((result) => {
-          if (get().ownerToken !== token) return;
+          if (get().owner !== visit) return;
           if (result.ok) {
             set({ summary: result.data, summaryLoading: false });
             syncAppBadge(result.data);
@@ -105,23 +105,23 @@ export const useNotificationCategoriesStore = create<NotificationCategoriesState
         .finally(() => {
           if (summaryInFlight?.promise === promise) summaryInFlight = null;
         });
-      summaryInFlight = { token, promise };
+      summaryInFlight = { visit, promise };
       return promise;
     },
 
-    loadHistory: (token, category) => loadPage(token, category, 1),
+    loadHistory: (visit, category) => loadPage(visit, category, 1),
 
-    loadOlder: async (token, category) => {
-      const history = get().ownerToken === token ? get().histories[category] : undefined;
+    loadOlder: async (visit, category) => {
+      const history = get().owner === visit ? get().histories[category] : undefined;
       if (!history || history.loading || !history.hasMore) return;
-      await loadPage(token, category, history.page + 1);
+      await loadPage(visit, category, history.page + 1);
     },
 
     markRead: async (notification) => {
       if (notification.is_read) return true;
-      const token = get().ownerToken;
+      const visit = get().owner;
       const result = await markNotificationRead(notification.id);
-      if (!result.ok || get().ownerToken !== token) return false;
+      if (!result.ok || get().owner !== visit) return false;
       set((state) => {
         const category = notification.category;
         const history = category ? state.histories[category] : undefined;
@@ -144,6 +144,6 @@ export const useNotificationCategoriesStore = create<NotificationCategoriesState
       return true;
     },
 
-    reset: () => set({ ownerToken: null, summary: null, summaryLoading: false, summaryError: null, histories: {} }),
+    reset: () => set({ owner: null, summary: null, summaryLoading: false, summaryError: null, histories: {} }),
   };
 });

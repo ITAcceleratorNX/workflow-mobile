@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { getNewsById, recordNewsView, type NewsDisplayItem } from '@/lib/news-api';
+import { demoNewsItem, loadNews } from '@/lib/news-feed';
 
 import { normalizeReactionCounts } from '@/lib/news-reactions';
 import { useAuthStore } from '@/stores/auth-store';
@@ -29,14 +30,16 @@ export default function NewsDetailScreen() {
   const numericNewsId = id && Number.isFinite(Number(id)) ? Number(id) : null;
 
   const token = useAuthStore((s) => s.token);
+  const isGuest = useAuthStore((s) => s.isGuest);
   const canReact = typeof token === 'string' && token.length > 0 && token !== 'guest-demo';
 
   const load = useCallback(async () => {
     if (numericNewsId == null) throw new Error('Новость не найдена');
-    const result = await getNewsById(numericNewsId);
-    if (!result.ok) throw new Error(result.error);
-    return result.data;
-  }, [numericNewsId]);
+    return loadNews(isGuest, {
+      demo: () => demoNewsItem(numericNewsId),
+      load: () => getNewsById(numericNewsId),
+    });
+  }, [numericNewsId, isGuest]);
   const { data: item, setData: setItem, loading, error } = useAsyncResource<NewsDisplayItem | null>(load, null);
   const title = item?.title ?? '', tag = item?.tag ?? '', desc = item?.desc ?? '';
   const image = item?.image ?? null, dateLabel = item?.date ?? null;

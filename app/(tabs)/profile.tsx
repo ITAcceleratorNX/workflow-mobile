@@ -41,8 +41,10 @@ type ProfileDraft = { full_name: string; phone: string; position: string };
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const user = useAuthStore((state: AuthState) => state.user);
-  const role = useAuthStore((state: AuthState) => state.role);
+  // Профиль — вошедшего, а не того, в чьей роли он работает в панели организации.
+  const user = useAuthStore((state: AuthState) => state.account);
+  const role = user?.role ?? null;
+  const actingRole = useAuthStore((state: AuthState) => state.role);
   const updateUser = useAuthStore((state: AuthState) => state.updateUser);
   const isGuest = useAuthStore((state: AuthState) => state.isGuest);
 
@@ -743,7 +745,7 @@ export default function ProfileScreen() {
           )}
 
           {activeTab === 'logs' && role && ['admin-worker', 'department-head', 'manager'].includes(role) && (
-            <LogsViewer userRole={role} />
+            <LogsViewer userRole={actingRole ?? role} />
           )}
         </ScrollView>
       </KeyboardAvoidingView>

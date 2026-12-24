@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 
-import { failureFromResponse, NETWORK_FAILURE_MESSAGE, networkFailure } from '../api-errors';
+import { connectionHint, failureFromResponse, NETWORK_FAILURE_MESSAGE, networkFailure } from '../api-errors';
 
 /** How `request` chose the message before the machine-readable fields were added. */
 function legacyMessage(data: any): string {
@@ -85,5 +85,10 @@ describe('a request that got no response', () => {
     } finally {
       logged.mock.restore();
     }
+  });
+
+  it('hints what to do without a connection and never shows the technical text of the server', () => {
+    assert.equal(connectionHint(NETWORK_FAILURE_MESSAGE), NETWORK_FAILURE_MESSAGE);
+    assert.equal(connectionHint('Database table missing. Please run migrations.'), undefined);
   });
 });

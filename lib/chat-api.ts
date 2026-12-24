@@ -1,6 +1,6 @@
 import { networkFailure } from '@/lib/api-errors';
 import { config } from '@/lib/config';
-import { fetchWithSession, getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken, sessionEndedMessage } from '@/lib/session';
 
 const { apiBaseUrl } = config;
 
@@ -39,7 +39,7 @@ async function authRequest<T>(
     if (res.status === 401) {
       return {
         ok: false,
-        error: 'Сессия истекла. Войдите снова.',
+        error: sessionEndedMessage(),
         unauthorized: true,
       };
     }

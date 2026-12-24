@@ -2,7 +2,7 @@ import type { TaskSortField, TaskSortDirection } from "@/lib/task-list-sort";
 import { request } from './api';
 
 import { config } from '@/lib/config';
-import { getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken } from '@/lib/session';
 import type { TaskAssignmentInput, TaskTransferInput } from '@/lib/task-recipients-api';
 import {
   normalizeRecurrenceFromApi,
@@ -397,16 +397,10 @@ export async function uploadUserTaskAttachments(
   });
 
   const token = await getAccessToken();
-  const headers: HeadersInit = {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
 
   try {
-    const res = await fetch(`${config.apiBaseUrl}/user-tasks/${taskId}/attachments`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    });
+    const url = `${config.apiBaseUrl}/user-tasks/${taskId}/attachments`;
+    const res = await fetchWithSession(url, { method: 'POST', body: formData }, token);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = (data?.error ?? data?.message) || 'Ошибка загрузки вложений';

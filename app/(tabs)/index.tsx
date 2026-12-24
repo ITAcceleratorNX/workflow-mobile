@@ -19,19 +19,23 @@ import { useThemeColor } from '@/hooks/use-theme-color';
 import { TasksSection } from '@/components/tasks/TasksSection';
 import { HomeTasksSection } from '@/components/tasks/HomeTasksSection';
 import { HomeNewsCard } from '@/components/news/HomeNewsCard';
+import { HomeNewsNotice } from '@/components/news/HomeNewsNotice';
 import { useCurrentTaskDay } from '@/hooks/use-current-task-day';
-import { useAsyncResource } from '@/hooks/use-async-resource';
+import { useNewsFeed } from '@/hooks/use-news-feed';
+import { useOrganizationName } from '@/hooks/use-organization-name';
 import { formatDayTitle } from '@/lib/task-due';
 import { useAuthStore } from '@/stores/auth-store';
 import { useUserTasksInvalidateStore } from '@/stores/user-tasks-invalidate-store';
 
+import { connectionHint } from '@/lib/api-errors';
 import { getNewsMain } from '@/lib/news-api';
-import type { NewsDisplayItem } from '@/lib/news-api';
 import type { NewsReactionCounts, NewsReactionKind } from '@/lib/news-reactions';
 import { NewSurveyHomeCard } from '@/components/surveys/new-survey-home-card';
 import { surveysApi } from '@/lib/surveys-api';
 import { latestAvailableSurvey } from '@/lib/surveys/list';
 import type { ClientSurvey } from '@/lib/surveys/types';
+
+import { ROLE_TRANSLATIONS } from '@/constants/profile';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
@@ -44,6 +48,7 @@ type AdminCardKey =
   | 'office'
   | 'location-templates'
   | 'companies'
+  | 'organizations'
   | 'smart-home'
   | 'statistics'
   | 'news';
@@ -81,7 +86,7 @@ const ADMIN_MANAGEMENT_CARDS: {
   {
     key: 'office',
     title: 'Управление офисом',
-    subtitle: 'Кабинеты, переговорные, локации',
+    subtitle: 'Офисы, кабинеты и переговорные',
     icon: 'business',
   },
   {
@@ -114,6 +119,7 @@ type ExecutorCardKey =
   | 'registration-requests'
   | 'location-templates'
   | 'companies'
+  | 'organizations'
   | 'users';
 
 const DEPARTMENT_HEAD_MANAGEMENT_CARDS: {
@@ -175,9 +181,15 @@ const MANAGER_MANAGEMENT_CARDS: {
   },
   {
     key: 'statistics',
-    title: 'Аналитика',
-    subtitle: 'Статистика и аналитика по заявкам',
+    title: 'Статистика',
+    subtitle: 'Заявки, сроки выполнения и оценки',
     icon: 'insert-chart-outlined',
+  },
+  {
+    key: 'organizations',
+    title: 'Организации',
+    subtitle: 'Заказчики, доступ и лимиты БЦ',
+    icon: 'lan',
   },
 ];
 
@@ -204,8 +216,11 @@ const EXECUTOR_CABINET_CARDS: {
   },
 ];
 
+/** Главная Администратора. В панели чужой организации под заголовком — Руководитель: права другие, а человек тот же. */
 function AdminWorkerManagementScreen() {
   const insets = useSafeAreaInsets();
+  const organization = useOrganizationName();
+  const role = useAuthStore(({ account }) => ROLE_TRANSLATIONS[account?.role ?? '']);
   const text = useThemeColor({}, 'text');
   const textMuted = useThemeColor({}, 'textMuted');
   const background = useThemeColor({}, 'background');
@@ -257,7 +272,7 @@ function AdminWorkerManagementScreen() {
       >
         <View style={styles.adminHeaderRow}>
           <ThemedText type="title" style={[styles.adminTitle, { color: text }]}>
-            Управление системой
+            Управление
           </ThemedText>
           <Pressable
             onPress={() => router.push('/notifications')}
@@ -269,7 +284,7 @@ function AdminWorkerManagementScreen() {
           </Pressable>
         </View>
         <ThemedText style={[styles.adminDescription, { color: textMuted }]}>
-          Выберите раздел для управления
+          {[organization, role].filter(Boolean).join('  ·  ')}
         </ThemedText>
         <View style={styles.adminGrid}>
           {ADMIN_MANAGEMENT_CARDS.map((card) => (
@@ -359,6 +374,9 @@ function ExecutorManagementScreen({
           break;
         case 'statistics':
           router.push('/manager/statistics');
+          break;
+        case 'organizations':
+          router.push('/organizations');
           break;
       }
     },
@@ -570,18 +588,13 @@ function ClientDashboardContent() {
   const [refreshing, setRefreshing] = useState(false);
   const bumpTasks = useUserTasksInvalidateStore((s) => s.bump);
   const insightToken = useAuthStore((s) => s.token);
-  const loadNews = useCallback(async () => {
-    const result = await getNewsMain();
-    if (!result.ok) throw new Error(result.error);
-    return result.data;
-  }, []);
   const {
     data: insightItems,
     setData: setInsightItems,
     loading: newsLoading,
     error: newsError,
     refresh: refreshNews,
-  } = useAsyncResource<NewsDisplayItem[]>(loadNews, [], true, insightToken);
+  } = useNewsFeed(getNewsMain);
   const canReactInsights =
     typeof insightToken === 'string' && insightToken.length > 0 && insightToken !== 'guest-demo';
 
@@ -740,14 +753,11 @@ function ClientDashboardContent() {
               {[0, 1].map((item) => <View key={item} style={[styles.newsSkeleton, { backgroundColor: cardBg, borderColor: border }]} />)}
             </View>
           ) : newsError ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Повторить загрузку новостей"
-              onPress={() => void refreshNews()}
-              style={styles.newsRetry}
-            >
-              <MaterialIcons name="refresh" size={22} color={primary} />
-            </Pressable>
+            <HomeNewsNotice
+              title="Не удалось загрузить новости"
+              description={connectionHint(newsError)}
+              onRetry={() => void refreshNews()}
+            />
           ) : insightItems.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.insightsScroll}>
               {insightItems.slice(0, 5).map((item) => (
@@ -760,7 +770,9 @@ function ClientDashboardContent() {
                 />
               ))}
             </ScrollView>
-          ) : null}
+          ) : (
+            <HomeNewsNotice title="Новостей пока нет" description="Когда появятся новости, мы покажем их здесь" />
+          )}
         </View>
       </ScrollView>
       </PullToRefresh>
@@ -813,6 +825,8 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     borderRadius: 16,
     padding: 16,
+    // Место под стрелку: текст стоит над ней, а не под ней.
+    paddingBottom: 36,
   },
   adminCardHeader: {
     marginBottom: 12,
@@ -879,7 +893,6 @@ const styles = StyleSheet.create({
   newsViewAllText: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
   newsLoadingRow: { flexDirection: 'row', gap: 12, paddingHorizontal: 16 },
   newsSkeleton: { width: Math.max(252, width - 88), height: 104, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
-  newsRetry: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', marginHorizontal: 16 },
   // Tasks
   tasksHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   viewAllLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },

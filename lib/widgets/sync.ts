@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { config } from '@/lib/config';
 import { toAppDateKey } from '@/lib/dateTimeUtils';
-import { getAccessToken } from '@/lib/session';
+import { fetchWithSession, getAccessToken } from '@/lib/session';
 import { useAuthStore } from '@/stores/auth-store';
 
 import {
@@ -125,10 +125,7 @@ async function fetchTodayTasks(
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await fetch(url, {
-        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
+      response = await fetchWithSession(url, { headers: { Accept: 'application/json' }, signal: controller.signal }, token);
     } catch {
       return { ok: false };
     } finally {

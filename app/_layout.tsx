@@ -1,28 +1,27 @@
 import { DarkTheme, DefaultTheme, ThemeProvider , Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Linking } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
 import { AppUpdateBanner } from '@/components/app-update-banner';
+import { TemporaryPasswordGate } from '@/components/auth/temporary-password-gate';
+import { DeepLinkHost } from '@/components/deep-link-host';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { ForceUpdateGate } from '@/components/force-update-gate';
+import { WorkspaceFrame } from '@/components/organizations/workspace-frame';
+import { ReopenGate } from '@/components/reopen-gate';
 import { SleepSurveyGate } from '@/components/sleep-survey-gate';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { PushNotificationsHost } from '@/components/push-notifications-host';
 import { registerBackgroundStepsTask } from '@/lib/background-steps-sync';
 import { registerBackgroundHealthyTask } from '@/lib/background-healthy-sync';
 import { ToastProvider } from '@/context/toast-context';
-import { useDeepLinkStore } from '@/stores/deep-link-store';
-import { openRequestFromLink, resolveRequestDeepLink } from '@/lib/shareRequest';
 import { WorkflowWidgetsHost } from '@/components/workflow-widgets-host';
 import { registerWorkflowWidgetsTask } from '@/lib/widgets/background';
-import { openWidgetUrl, rememberWidgetUrl } from '@/lib/widgets/navigation';
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
-  const setPendingRequestId = useDeepLinkStore((s) => s.setPendingRequestId);
 
   useEffect(() => {
     registerBackgroundStepsTask();
@@ -30,50 +29,32 @@ export default function RootLayout() {
     void registerWorkflowWidgetsTask();
   }, []);
 
-  useEffect(() => {
-    const handleUrl = (url: string) => {
-      void resolveRequestDeepLink(url).then((parsed) => {
-        if (parsed) openRequestFromLink(parsed.requestId);
-      });
-    };
-
-    const initialUrlPromise = Linking.getInitialURL();
-    void initialUrlPromise.then((url) => {
-      if (!url || rememberWidgetUrl(url)) return;
-      void resolveRequestDeepLink(url).then((parsed) => {
-        if (parsed) setPendingRequestId(parsed.requestId);
-      });
-    });
-
-    const sub = Linking.addEventListener('url', ({ url }) => {
-      void initialUrlPromise.then((initialUrl) => {
-        if (url === initialUrl) return;
-        if (openWidgetUrl(url)) return;
-        handleUrl(url);
-      });
-    });
-    return () => sub.remove();
-  }, [setPendingRequestId]);
-
   return (
     <ErrorBoundary>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <ToastProvider>
-            <PushNotificationsHost />
-            <WorkflowWidgetsHost />
-            <SleepSurveyGate />
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="index" />
-              <Stack.Screen name="login/index" />
-              <Stack.Screen name="register/index" />
-              <Stack.Screen name="reset-password/index" />
-              <Stack.Screen name="privacy/index" />
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="client" options={{ presentation: 'card' }} />
-              <Stack.Screen name="steps" />
-              <Stack.Screen name="notifications" />
-            </Stack>
+            <TemporaryPasswordGate>
+              <DeepLinkHost />
+              <PushNotificationsHost />
+              <WorkflowWidgetsHost />
+              <SleepSurveyGate />
+              <ReopenGate>
+                <WorkspaceFrame>
+                  <Stack screenOptions={{ headerShown: false }}>
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="login/index" />
+                    <Stack.Screen name="register/index" />
+                    <Stack.Screen name="reset-password/index" />
+                    <Stack.Screen name="privacy/index" />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="client" options={{ presentation: 'card' }} />
+                    <Stack.Screen name="steps" />
+                    <Stack.Screen name="notifications" />
+                  </Stack>
+                </WorkspaceFrame>
+              </ReopenGate>
+            </TemporaryPasswordGate>
             <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
             <AppUpdateBanner />
             <ForceUpdateGate />

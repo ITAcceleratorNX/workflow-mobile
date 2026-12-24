@@ -4,6 +4,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { launchEnded } from '@/lib/launch';
 import { resolveRequestDeepLink } from '@/lib/shareRequest';
 import { canOpenWidgetDestination, isWidgetAppHref } from '@/lib/widgets/model';
 import { openAppHref, rememberWidgetUrl } from '@/lib/widgets/navigation';
@@ -23,8 +24,9 @@ export default function IndexScreen() {
   const setPendingRequestId = useDeepLinkStore((s) => s.setPendingRequestId);
   const pendingPostAuthHref = useDeepLinkStore((s) => s.pendingPostAuthHref);
   const setPendingPostAuthHref = useDeepLinkStore((s) => s.setPendingPostAuthHref);
-  const [isReady, setIsReady] = useState(false);
-  const [initialUrlChecked, setInitialUrlChecked] = useState(false);
+  // Приложение уже открывали: ни заставки, ни стартовой ссылки больше не ждём.
+  const [isReady, setIsReady] = useState(launchEnded);
+  const [initialUrlChecked, setInitialUrlChecked] = useState(launchEnded);
   const [initialRequestId, setInitialRequestId] = useState<number | null>(null);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -37,7 +39,7 @@ export default function IndexScreen() {
     let active = true;
     Linking.getInitialURL()
       .then(async (url) => {
-        if (!active || !url) return;
+        if (!active || !url || launchEnded()) return;
         if (rememberWidgetUrl(url)) return;
         const parsed = await resolveRequestDeepLink(url);
         if (active && parsed) setInitialRequestId(parsed.requestId);
