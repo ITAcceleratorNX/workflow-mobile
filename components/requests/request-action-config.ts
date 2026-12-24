@@ -4,9 +4,11 @@ import type { RequestGroup, SubRequest } from '@/lib/api';
 import {
   canRateWork,
   canClientRespond,
+  canCommentRequest,
   canConfirmWork,
   canDeleteRequests,
   canRejectRequest,
+  headCannotManage,
 } from '@/lib/request-permissions';
 
 export type RequestUserRole =
@@ -161,7 +163,7 @@ export function getRequestActions(params: GetActionsParams): ActionItem[] {
   if (onOpenComments) {
     actions.push({
       icon: 'chat-bubble-outline',
-      label: 'Комментировать',
+      label: canCommentRequest(userRole, userId, request) ? 'Комментировать' : 'Комментарии',
       onClick: onOpenComments,
       variant: 'default',
     });
@@ -283,7 +285,7 @@ export function getRequestActions(params: GetActionsParams): ActionItem[] {
     }
   }
 
-  if (userRole === 'department-head' && isSub && subRequest) {
+  if (userRole === 'department-head' && isSub && subRequest && !headCannotManage(userRole, request)) {
     if (
       isAdministrative &&
       onStaffStartGroup &&
@@ -558,6 +560,7 @@ export function getRequestPrimaryActions(params: GetActionsParams): PrimaryActio
 
   if (
     userRole === 'department-head' &&
+    !headCannotManage(userRole, request) &&
     isAdministrative &&
     subRequest &&
     onStaffStartGroup &&
@@ -574,6 +577,7 @@ export function getRequestPrimaryActions(params: GetActionsParams): PrimaryActio
   if (
     (userRole === 'department-head' ||
       (userRole === 'admin-worker' && !isAdministrative)) &&
+    !headCannotManage(userRole, request) &&
     !awaitingAdminRouting &&
     onAdminCompleteGroup &&
     canStaffCompleteWithoutAssignment(request)

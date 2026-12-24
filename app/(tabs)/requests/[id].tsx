@@ -1,6 +1,6 @@
 import { useAsyncResource } from '@/hooks/use-async-resource';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -88,6 +88,7 @@ import {
   isLongTermRequestGroup,
 } from '@/constants/requests';
 import { shareRequestWithContent } from '@/lib/shareRequest';
+import { canCommentRequest } from '@/lib/request-permissions';
 
 function getSubcategoryName(sub: SubRequest | undefined): string | undefined {
   if (!sub?.title?.trim()) return undefined;
@@ -101,6 +102,7 @@ function getSubcategoryName(sub: SubRequest | undefined): string | undefined {
 export default function RequestDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const navigation = useNavigation();
   const { show: showToast } = useToast();
   const role = useAuthStore((s) => s.role) as RequestUserRole | null;
   const user = useAuthStore((s) => s.user);
@@ -167,12 +169,13 @@ export default function RequestDetailScreen() {
   const { data: request, setData: setRequest, loading, error, refresh: refetch } = useAsyncResource<RequestGroup | null>(fetchRequest, null, true, user?.id);
 
   const editOfficeId = request?.office_id ?? request?.office?.id;
-  const loadEditCategories = useCallback(async () => {
+  const loadRequestCategories = useCallback(async () => {
     if (!editOfficeId) return [];
     const res = await getServiceCategories(editOfficeId);
     return res.ok ? res.data : [];
   }, [editOfficeId]);
-  const { data: categories } = useAsyncResource(loadEditCategories, [], showEditModal && !!editOfficeId);
+  // Список нужен двум окнам: «Редактировать» и «Перенаправить к другой категории».
+  const { data: categories } = useAsyncResource(loadRequestCategories, [], (showEditModal || showRedirectModal) && !!editOfficeId);
 
   useEffect(() => {
     if (role === 'admin-worker') {
@@ -204,6 +207,17 @@ export default function RequestDetailScreen() {
       router.replace('/(tabs)/requests');
     }
   }, [router]);
+
+  /**
+   * Исполнитель отдал подзаявку («Отклонить», «Перенаправить»): заявка остаётся ему видна, только если в ней есть
+   * другие его подзаявки. Само действие уже выполнено, поэтому карточка, которую не удалось перечитать, закрывается,
+   * а не показывает ошибку.
+   */
+  const refreshAfterRelease = useCallback(async () => {
+    const released = await getRequestGroupById(numId);
+    if (released.ok) setRequest(released.data);
+    else if (navigation.isFocused()) goBack();
+  }, [numId, setRequest, navigation, goBack]);
 
   const handleStartTask = useCallback(
     async (taskId: number) => {
@@ -321,7 +335,7 @@ export default function RequestDetailScreen() {
           showToast({ title: 'Подзаявка отклонена', variant: 'success' });
           setShowRejectModal(false);
           setSubForReject(null);
-          refetch();
+          await refreshAfterRelease();
         } else {
           setRejectError(res.error);
         }
@@ -329,7 +343,7 @@ export default function RequestDetailScreen() {
         setActionLoading(false);
       }
     },
-    [subForReject, refetch, showToast]
+    [subForReject, refreshAfterRelease, showToast]
   );
 
   const handleRateRequest = useCallback(
@@ -399,7 +413,7 @@ export default function RequestDetailScreen() {
           showToast({ title: 'Подзаявка перенаправлена', variant: 'success' });
           setShowRedirectModal(false);
           setSubForRedirect(null);
-          refetch();
+          await refreshAfterRelease();
         } else {
           setRedirectError(res.error);
         }
@@ -407,7 +421,7 @@ export default function RequestDetailScreen() {
         setActionLoading(false);
       }
     },
-    [subForRedirect, refetch, showToast]
+    [subForRedirect, refreshAfterRelease, showToast]
   );
 
   const handleAssign = useCallback(
@@ -977,6 +991,11 @@ export default function RequestDetailScreen() {
         currentUserId={user?.id}
         currentUserName={user?.full_name}
         currentUserRole={role ?? undefined}
+        readOnlyReason={
+          canCommentRequest(role, user?.id, request)
+            ? null
+            : 'Заявку ведёт Администратор — комментарии доступны только для чтения'
+        }
       />
 
       <CompleteTaskModal

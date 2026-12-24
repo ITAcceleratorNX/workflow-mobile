@@ -46,6 +46,8 @@ interface CommentsModalProps {
   currentUserId?: number;
   currentUserName?: string;
   currentUserRole?: string;
+  /** Почему писать нельзя: комментарии только читаются, вместо поля ввода — эта подпись. */
+  readOnlyReason?: string | null;
 }
 
 export function CommentsModal({
@@ -55,6 +57,7 @@ export function CommentsModal({
   currentUserId,
   currentUserName,
   currentUserRole,
+  readOnlyReason = null,
 }: CommentsModalProps) {
   const insets = useSafeAreaInsets();
   const text = useThemeColor({}, 'text');
@@ -114,6 +117,7 @@ export function CommentsModal({
   };
 
   const handleLongPress = (comment: RequestComment) => {
+    if (readOnlyReason) return;
     if (comment.user?.id !== currentUserId && comment.sender_id !== currentUserId) {
       return;
     }
@@ -248,55 +252,61 @@ export function CommentsModal({
             )}
 
             <View style={[styles.inputRow, { borderTopColor: border }]}>
-              {editCommentId ? (
-                <ThemedText style={[styles.editHint, { color: primary }]}>
-                  Редактирование комментария
-                </ThemedText>
-              ) : null}
-              <View style={styles.inputWrap}>
-                <TextInput
-                  style={[
-                    styles.input,
-                    { color: text, borderColor: border, backgroundColor: surfaceMuted },
-                  ]}
-                  placeholder="Написать комментарий..."
-                  placeholderTextColor={textMuted}
-                  value={draft}
-                  onChangeText={setDraft}
-                  multiline
-                  maxLength={2000}
-                  textAlignVertical="top"
-                />
-                <Pressable
-                  onPress={() => void handleSend()}
-                  disabled={!draft.trim() || sending}
-                  style={({ pressed }) => [
-                    styles.sendBtn,
-                    {
-                      backgroundColor: primary,
-                      opacity: !draft.trim() || sending ? 0.45 : pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  <MaterialIcons name="send" size={20} color={onPrimary} />
-                </Pressable>
-              </View>
-              {editCommentId ? (
-                <Pressable
-                  onPress={() => {
-                    setEditCommentId(null);
-                    setDraft('');
-                  }}
-                  style={styles.cancelEdit}
-                >
-                  <ThemedText style={{ color: textMuted, fontSize: FontSizes.bodySmall }}>
-                    Отменить редактирование
-                  </ThemedText>
-                </Pressable>
+              {readOnlyReason ? (
+                <ThemedText style={[styles.readOnlyText, { color: textMuted }]}>{readOnlyReason}</ThemedText>
               ) : (
-                <ThemedText style={[styles.hintText, { color: textMuted }]}>
-                  Свои комментарии: удерживайте для изменения или удаления
-                </ThemedText>
+                <>
+                  {editCommentId ? (
+                    <ThemedText style={[styles.editHint, { color: primary }]}>
+                      Редактирование комментария
+                    </ThemedText>
+                  ) : null}
+                  <View style={styles.inputWrap}>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        { color: text, borderColor: border, backgroundColor: surfaceMuted },
+                      ]}
+                      placeholder="Написать комментарий..."
+                      placeholderTextColor={textMuted}
+                      value={draft}
+                      onChangeText={setDraft}
+                      multiline
+                      maxLength={2000}
+                      textAlignVertical="top"
+                    />
+                    <Pressable
+                      onPress={() => void handleSend()}
+                      disabled={!draft.trim() || sending}
+                      style={({ pressed }) => [
+                        styles.sendBtn,
+                        {
+                          backgroundColor: primary,
+                          opacity: !draft.trim() || sending ? 0.45 : pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <MaterialIcons name="send" size={20} color={onPrimary} />
+                    </Pressable>
+                  </View>
+                  {editCommentId ? (
+                    <Pressable
+                      onPress={() => {
+                        setEditCommentId(null);
+                        setDraft('');
+                      }}
+                      style={styles.cancelEdit}
+                    >
+                      <ThemedText style={{ color: textMuted, fontSize: FontSizes.bodySmall }}>
+                        Отменить редактирование
+                      </ThemedText>
+                    </Pressable>
+                  ) : (
+                    <ThemedText style={[styles.hintText, { color: textMuted }]}>
+                      Свои комментарии: удерживайте для изменения или удаления
+                    </ThemedText>
+                  )}
+                </>
               )}
             </View>
           </Pressable>
@@ -461,5 +471,10 @@ const styles = StyleSheet.create({
   hintText: {
     fontSize: 11,
     paddingBottom: 2,
+  },
+  readOnlyText: {
+    textAlign: 'center',
+    fontSize: FontSizes.bodySmall,
+    paddingVertical: Spacing.sm,
   },
 });
