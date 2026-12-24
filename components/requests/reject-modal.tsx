@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Modal, Pressable, StyleSheet, TextInput } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
+import { useScopedState } from '@/hooks/use-scoped-state';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import type { SubRequest } from '@/lib/api';
 
@@ -23,23 +24,21 @@ export function RejectModal({
   loading = false,
   error,
 }: RejectModalProps) {
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useScopedState(JSON.stringify([visible, subRequest?.id]), '');
   const text = useThemeColor({}, 'text');
   const textMuted = useThemeColor({}, 'textMuted');
   const border = useThemeColor({}, 'border');
   const background = useThemeColor({}, 'background');
   const cardBackground = useThemeColor({}, 'cardBackground');
 
+  // Закрывает окно экран — после успеха. При отказе окно остаётся: видны причина и введённое.
   const handleSubmit = async () => {
     if (!reason.trim()) return;
     await onSubmit(reason.trim());
-    setReason('');
-    onClose();
   };
 
   const handleClose = () => {
-    setReason('');
-    onClose();
+    if (!loading) onClose();
   };
 
   if (!subRequest) return null;
