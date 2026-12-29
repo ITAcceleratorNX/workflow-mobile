@@ -6,7 +6,7 @@
 export { Button, type ButtonProps } from './button';
 export { Card, type CardProps } from './card';
 export { IconSymbol } from './icon-symbol';
-export { OtpInput } from './otp-input';
+export { LineGlyph, type LineGlyphShape } from './line-glyph';
 export { PageLoader } from './page-loader';
 export { PullToRefresh } from './pull-to-refresh';
 export { ScreenHeader } from './screen-header';

@@ -3,25 +3,10 @@ import { config } from '@/lib/config';
 
 const { apiBaseUrl } = config;
 
-export type VerificationPurpose = 'registration' | 'password_reset';
-
 export interface VerificationResult {
   success: boolean;
   message?: string;
-  /**
-   * 409 при отправке кода: номер нельзя зарегистрировать — уже есть пользователь с ним или
-   * запрос, ожидающий решения. Дело не в доставке SMS, «без SMS» запрос тоже не пройдёт.
-   */
-  phoneConflict?: boolean;
-  /** Машинный код ошибки бэкенда, например PHONE_ALREADY_REGISTERED. */
-  code?: string;
 }
-
-/** Коды 409 при регистрации: номер занят — отправлять запрос без SMS бессмысленно. */
-export const REGISTRATION_PHONE_CONFLICT = {
-  USER_EXISTS: 'PHONE_ALREADY_REGISTERED',
-  REQUEST_PENDING: 'REGISTRATION_REQUEST_PENDING',
-} as const;
 
 export interface LoginResponse {
   token: string;
@@ -109,15 +94,13 @@ export async function getCurrentUser(token: string): Promise<User> {
   return data as User;
 }
 
-export async function sendVerificationCode(
-  phone: string,
-  purpose: VerificationPurpose = 'registration'
-): Promise<VerificationResult> {
+/** Код для сброса пароля. Регистрация подтверждает номер своим API: `lib/client-registration/api.ts`. */
+export async function sendVerificationCode(phone: string): Promise<VerificationResult> {
   try {
     const res = await fetch(`${apiBaseUrl}/auth/send-verification-code`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, purpose }),
+      body: JSON.stringify({ phone, purpose: 'password_reset' }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) return { success: true };
@@ -125,29 +108,19 @@ export async function sendVerificationCode(
       (data as { details?: { message?: string }[] })?.details?.[0]?.message ||
       (data as { message?: string })?.message ||
       'Ошибка при отправке SMS';
-    const code = (data as { code?: unknown })?.code;
-    return {
-      success: false,
-      message,
-      phoneConflict: res.status === 409,
-      ...(typeof code === 'string' ? { code } : {}),
-    };
+    return { success: false, message };
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Ошибка при отправке SMS';
     return { success: false, message };
   }
 }
 
-export async function verifyCode(
-  phone: string,
-  code: string,
-  purpose: VerificationPurpose = 'registration'
-): Promise<VerificationResult> {
+export async function verifyCode(phone: string, code: string): Promise<VerificationResult> {
   try {
     const res = await fetch(`${apiBaseUrl}/auth/verify-code`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, code, purpose }),
+      body: JSON.stringify({ phone, code, purpose: 'password_reset' }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) return { success: true };

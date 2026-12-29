@@ -27,7 +27,7 @@ describe('workspace', () => {
 
   it('is named in every request: after sign-in they all go through fetchWithSession', () => {
     /** Запросы до входа и сама отправка. */
-    const direct = ['lib/auth.ts', 'lib/session-core.ts', 'lib/session.ts'];
+    const direct = ['lib/auth.ts', 'lib/public-transport.ts', 'lib/session-core.ts', 'lib/session.ts'];
     const sources = sourcesOf('app', 'components', 'context', 'hooks', 'lib', 'modules', 'stores', 'utils', 'widgets');
     assert.ok(sources.length > 300, String(sources.length));
     const using = (call: RegExp) => sources.filter((path) => call.test(readFileSync(join(root, path), 'utf8'))).sort();
@@ -70,6 +70,7 @@ describe('workspace', () => {
       '/client/teams/4': '/client/tasks',
       '/manager/statistics': '/manager/statistics',
       '/notifications': '/notifications',
+      '/i/7': '/',
       '/': '/',
     };
     for (const [pathname, section] of Object.entries(roots)) assert.equal(sectionRoot(pathname), section);

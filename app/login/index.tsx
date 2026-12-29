@@ -1,26 +1,21 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AccessSuspended } from '@/components/auth/access-suspended';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Button, TextInput } from '@/components/ui';
-import { FontSizes, LineHeights, Spacing } from '@/constants/theme';
-import { useThemeColor } from '@/hooks/use-theme-color';
-import { formatPhone, PHONE_REGEX } from '@/lib';
+import { AuthButton } from '@/components/auth/auth-button';
+import { AuthField } from '@/components/auth/auth-field';
+import { AuthPrompt } from '@/components/auth/auth-prompt';
+import { AuthProblem } from '@/components/auth/auth-screen';
+import { useAuthUi } from '@/hooks/use-auth-ui';
 import { AccessSuspendedError, getCurrentUser, loginWithPhone } from '@/lib/auth';
+import { MIN_PASSWORD_LENGTH } from '@/lib/new-password';
+import { formatPhone, PHONE_REGEX } from '@/lib/registration';
 import { consumePostAuthHref, openAppHref } from '@/lib/widgets/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { useDeepLinkStore } from '@/stores/deep-link-store';
+import { useRegistrationStore } from '@/stores/registration-store';
 
 export default function LoginScreen() {
   const suspension = useAuthStore((state) => state.suspension);
@@ -28,54 +23,36 @@ export default function LoginScreen() {
   return suspension ? <AccessSuspended suspension={suspension} onClose={dismissSuspension} /> : <LoginForm />;
 }
 
+/** В макете заголовок стоит на шестой части экрана: на низком он поднимается вместе с формой. */
+const TITLE_OFFSET = 0.17;
+
+type LoginProblem = { field: 'phone' | 'password' | null; text: string };
+
 function LoginForm() {
+  const ui = useAuthUi();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const setAuth = useAuthStore((state) => state.setAuth);
-  const setGuestAuth = useAuthStore((state) => state.setGuestAuth);
-  const errorColor = useThemeColor({}, 'error');
-  const textMuted = useThemeColor({}, 'textMuted');
-  const infoColor = useThemeColor({}, 'info');
-  const infoSoft = useThemeColor({}, 'infoSoft');
-
+  const { height } = useWindowDimensions();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [phoneError, setPhoneError] = useState('');
-  const [passwordError, setPasswordError] = useState('');
-  const [formError, setFormError] = useState('');
+  const [problem, setProblem] = useState<LoginProblem | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const validate = useCallback(() => {
-    let valid = true;
-    setPhoneError('');
-    setPasswordError('');
-    setFormError('');
-
+  const login = async () => {
     if (!PHONE_REGEX.test(phone)) {
-      setPhoneError('Введите корректный номер телефона в формате +7 XXX XXX XX XX');
-      valid = false;
+      return setProblem({ field: 'phone', text: 'Введите корректный номер телефона в формате +7 XXX XXX XX XX' });
     }
-
-    if (!password || password.length < 6) {
-      setPasswordError('Пароль должен содержать минимум 6 символов');
-      valid = false;
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return setProblem({ field: 'password', text: `Пароль должен содержать минимум ${MIN_PASSWORD_LENGTH} символов` });
     }
-
-    return valid;
-  }, [phone, password]);
-
-  const handleLogin = useCallback(async () => {
-    if (!validate()) return;
 
     setLoading(true);
-    setFormError('');
-
+    setProblem(null);
     try {
       const authData = await loginWithPhone(phone, password);
       const user = await getCurrentUser(authData.token);
-      const role = authData.role ?? 'client';
-
-      setAuth(authData.token, role, user, authData.refresh_token ?? null);
+      useAuthStore.getState().setAuth(authData.token, authData.role ?? 'client', user, authData.refresh_token ?? null);
+      useRegistrationStore.getState().finish();
       // Вошли по временному паролю: дальше ведёт TemporaryPasswordGate, он же потом откроет отложенный переход.
       if (user.must_change_password) return;
 
@@ -83,198 +60,106 @@ function LoginForm() {
       if (next === '/(tabs)') router.replace('/(tabs)');
       else openAppHref(router, String(next));
     } catch (error) {
-      if (error instanceof AccessSuspendedError) {
-        useAuthStore.getState().suspend(error.suspension);
-        return;
-      }
-      setFormError(
-        error instanceof Error ? error.message : 'Произошла ошибка при входе. Попробуйте позже.'
-      );
+      if (error instanceof AccessSuspendedError) return useAuthStore.getState().suspend(error.suspension);
+      setProblem({ field: null, text: error instanceof Error ? error.message : 'Произошла ошибка при входе. Попробуйте позже.' });
     } finally {
       setLoading(false);
     }
-  }, [phone, password, validate, setAuth, router]);
+  };
 
-  const handlePhoneChange = useCallback((text: string) => {
-    setPhone(formatPhone(text));
-    setPhoneError('');
-  }, []);
+  const register = () => {
+    useRegistrationStore.getState().start();
+    router.push('/register');
+  };
 
-  const handlePasswordChange = useCallback((text: string) => {
-    setPassword(text);
-    setPasswordError('');
-  }, []);
-
-  const handleDemoLogin = useCallback(() => {
-    setGuestAuth();
+  const openDemo = () => {
+    useAuthStore.getState().setGuestAuth();
     useDeepLinkStore.getState().setPendingPostAuthHref(null);
     router.replace('/(tabs)');
-  }, [router, setGuestAuth]);
+  };
 
   return (
-    <ThemedView style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboard}
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.screen, { backgroundColor: ui.canvas }]}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + Math.round(height * TITLE_OFFSET), paddingBottom: insets.bottom + 8 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            {
-              paddingTop: Math.max(insets.top, Spacing.huge) + Spacing.md,
-              paddingBottom: Math.max(insets.bottom, Spacing.huge) + Spacing.md,
-            },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.header}>
-            <ThemedText type="title" style={styles.title}>
-              Вход
-            </ThemedText>
-            <ThemedText style={[styles.subtitle, { color: textMuted }]}>
-              Войдите в свою учетную запись
-            </ThemedText>
-          </View>
-
-          <View style={styles.form}>
-            <View style={styles.field}>
-              <TextInput
-                label="Номер телефона"
-                placeholder="+7 XXX XXX XX XX"
-                value={phone}
-                onChangeText={handlePhoneChange}
-                keyboardType="phone-pad"
-                maxLength={19}
-                errorMessage={phoneError || undefined}
-              />
-            </View>
-
-            <View style={styles.field}>
-              <View style={styles.passwordRow}>
-                <ThemedText style={styles.label}>Пароль</ThemedText>
-                <Pressable
-                  onPress={() => router.push('/reset-password')}
-                  hitSlop={8}
-                  accessibilityRole="link"
-                  accessibilityLabel="Забыли пароль"
-                >
-                  <ThemedText style={[styles.linkText, { color: errorColor }]}>
-                    Забыли пароль?
-                  </ThemedText>
-                </Pressable>
-              </View>
-              <TextInput
-                placeholder="••••••••"
-                value={password}
-                onChangeText={handlePasswordChange}
-                secureTextEntry
-                errorMessage={passwordError || undefined}
-              />
-            </View>
-
-            {formError ? (
-              <ThemedText style={[styles.formErrorText, { color: errorColor }]}>
-                {formError}
-              </ThemedText>
-            ) : null}
-
-            <Button
-              title={loading ? 'Вход...' : 'Войти'}
-              onPress={handleLogin}
-              disabled={loading}
-              loading={loading}
-            />
-
-            <Button
-              title="Запросить регистрацию"
-              onPress={() => router.push('/register')}
-              style={{ backgroundColor: infoSoft }}
-              labelColor={infoColor}
-            />
-
-            <Button
-              title="Открыть демо-режим"
-              onPress={handleDemoLogin}
-              variant="outline"
-            />
-
-            <Pressable
-              style={styles.privacyLink}
-              onPress={() => router.push('/privacy')}
-              hitSlop={8}
-              accessibilityRole="link"
-              accessibilityLabel="Политика конфиденциальности"
-            >
-              <ThemedText style={[styles.privacyText, { color: textMuted }]}>
-                Политика конфиденциальности
-              </ThemedText>
+        <Text accessibilityRole="header" style={[styles.title, { color: ui.fg() }]}>
+          Вход в Workflow
+        </Text>
+        <AuthField
+          label="Номер телефона"
+          placeholder="+7 XXX XXX XX XX"
+          value={phone}
+          onChangeText={(text) => {
+            setPhone(formatPhone(text));
+            setProblem(null);
+          }}
+          invalid={problem?.field === 'phone'}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+          style={styles.phone}
+        />
+        <AuthField
+          label="Пароль"
+          placeholder="• • • • • • • •"
+          value={password}
+          onChangeText={(text) => {
+            setPassword(text);
+            setProblem(null);
+          }}
+          invalid={problem?.field === 'password'}
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="current-password"
+          textContentType="password"
+          returnKeyType="go"
+          onSubmitEditing={login}
+          labelAction={
+            <Pressable onPress={() => router.push('/reset-password')} hitSlop={13} accessibilityRole="link">
+              <Text style={[styles.forgotten, { color: ui.auth.link }]}>Забыли пароль?</Text>
             </Pressable>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </ThemedView>
+          }
+          style={styles.password}
+        />
+        {problem ? <AuthProblem>{problem.text}</AuthProblem> : null}
+        <AuthButton look="login" title={loading ? 'Вход…' : 'Войти'} onPress={login} busy={loading} style={styles.submit} />
+        <AuthPrompt question="Нет аккаунта?" action="Зарегистрироваться" onPress={register} style={styles.register} />
+        <View style={styles.footer}>
+          <QuietLink title="Открыть демо-режим" onPress={openDemo} />
+          <QuietLink title="Политика конфиденциальности" onPress={() => router.push('/privacy')} />
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function QuietLink({ title, onPress }: { title: string; onPress: () => void }) {
+  const ui = useAuthUi();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}>
+      <Text style={[styles.quietLabel, { color: ui.auth.placeholder }]}>{title}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  keyboard: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-  },
-  header: {
-    marginBottom: Spacing.huge,
-    gap: Spacing.md,
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 40,
-    fontWeight: '600',
-  },
-  subtitle: {
-    fontSize: FontSizes.title + 1,
-    lineHeight: LineHeights.headline,
-  },
-  form: {
-    gap: Spacing.xxl,
-  },
-  field: {
-    gap: Spacing.sm,
-  },
-  passwordRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  label: {
-    fontSize: FontSizes.body + 1,
-    lineHeight: LineHeights.body + 2,
-    fontWeight: '500',
-  },
-  linkText: {
-    fontSize: FontSizes.caption,
-    fontWeight: '500',
-  },
-  privacyLink: {
-    alignSelf: 'center',
-    paddingVertical: Spacing.sm,
-  },
-  privacyText: {
-    fontSize: FontSizes.body + 1,
-    textAlign: 'center',
-  },
-  formErrorText: {
-    fontSize: FontSizes.bodySmall,
-    textAlign: 'center',
-  },
+  screen: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 20 },
+  title: { fontSize: 28, lineHeight: 37, fontWeight: '600' },
+  phone: { marginTop: 38 },
+  password: { marginTop: 28 },
+  forgotten: { fontSize: 14, lineHeight: 18, fontWeight: '500' },
+  submit: { marginTop: 24 },
+  register: { marginTop: 17 },
+  footer: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: 24 },
+  quiet: { minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  quietLabel: { fontSize: 14, lineHeight: 21 },
+  pressed: { opacity: 0.6 },
 });
-
-// Note: радиус и высота кнопок берётся из общего <Button>;
-// для info-варианта и outline-варианта используется новый API `Button`.
