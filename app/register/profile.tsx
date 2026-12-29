@@ -37,6 +37,14 @@ const GROUP = {
   executor: { label: 'Категория услуг', hint: 'Выберите категорию' },
 };
 
+/** Что в поле компании или категории, пока ничего не выбрано. */
+function groupHint(role: keyof typeof GROUP, { loading, failed, options }: ReturnType<typeof useRegistrationForm>['groups']): string {
+  if (loading) return 'Загружаем список…';
+  if (failed) return 'Не загрузилось. Нажмите, чтобы повторить';
+  // Среди компаний всегда есть «Другое», а без категорий исполнителю выбирать нечего.
+  return options.length ? GROUP[role].hint : 'В этом БЦ пока нет категорий';
+}
+
 function ProfileForm({ token, office }: { token: string; office: RegistrationOffice }) {
   const ui = useAuthUi();
   const router = useRouter();
@@ -101,9 +109,9 @@ function ProfileForm({ token, office }: { token: string; office: RegistrationOff
         chosen={group}
         options={groups.options}
         onChoose={(chosen) => change({ group: chosen })}
-        hint={groups.loading ? 'Загружаем список…' : groups.failed ? 'Не загрузилось. Нажмите, чтобы повторить' : GROUP[profile.role].hint}
+        hint={groupHint(profile.role, groups)}
         onRetry={groups.failed ? groups.reload : undefined}
-        disabled={sending || groups.loading}
+        disabled={sending || groups.loading || (!groups.failed && !groups.options.length)}
         style={styles.field}
       />
       {group?.id === OTHER_COMPANY.id ? (
