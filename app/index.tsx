@@ -4,12 +4,14 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { hasOpenRequest } from '@/lib/client-registration/progress';
 import { launchEnded } from '@/lib/launch';
 import { resolveRequestDeepLink } from '@/lib/shareRequest';
 import { canOpenWidgetDestination, isWidgetAppHref } from '@/lib/widgets/model';
 import { openAppHref, rememberWidgetUrl } from '@/lib/widgets/navigation';
 import { useAuthStore } from '@/stores/auth-store';
 import { useDeepLinkStore } from '@/stores/deep-link-store';
+import { useRegistrationStore } from '@/stores/registration-store';
 
 const LOGO_SOURCE = require('@/assets/logo/logo.png');
 const LOGO_SIZE = 300;
@@ -19,6 +21,7 @@ export default function IndexScreen() {
   const isGuest = useAuthStore((state) => state.isGuest);
   const role = useAuthStore((state) => state.role);
   const user = useAuthStore((state) => state.user);
+  const awaitsRegistration = useRegistrationStore(hasOpenRequest);
   const router = useRouter();
   const pendingRequestId = useDeepLinkStore((s) => s.pendingRequestId);
   const setPendingRequestId = useDeepLinkStore((s) => s.setPendingRequestId);
@@ -141,7 +144,8 @@ export default function IndexScreen() {
     return <Redirect href="/(tabs)" />;
   }
 
-  return <Redirect href="/login" />;
+  // Запрос на регистрацию отправлен, а решение ещё не прочитано: снова показываем его статус.
+  return <Redirect href={awaitsRegistration ? '/register/status' : '/login'} />;
 }
 
 const styles = StyleSheet.create({

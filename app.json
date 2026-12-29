@@ -43,6 +43,11 @@
               "scheme": "https",
               "host": "app.tmk-workflow.kz",
               "pathPrefix": "/requests/"
+            },
+            {
+              "scheme": "https",
+              "host": "app.tmk-workflow.kz",
+              "pathPrefix": "/i/"
             }
           ],
           "category": [

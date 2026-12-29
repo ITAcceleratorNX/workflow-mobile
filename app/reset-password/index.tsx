@@ -67,7 +67,7 @@ export default function ResetPasswordScreen() {
     }
     setIsSendingCode(true);
     setError('');
-    const result = await sendVerificationCode(currentPhone, 'password_reset');
+    const result = await sendVerificationCode(currentPhone);
     setIsSendingCode(false);
     if (!result.success) {
       setError(result.message ?? 'Ошибка при отправке SMS. Попробуйте позже.');
@@ -101,7 +101,7 @@ export default function ResetPasswordScreen() {
       return;
     }
     setError('');
-    const result = await verifyCode(phone, verificationCode, 'password_reset');
+    const result = await verifyCode(phone, verificationCode);
     if (!result.success) {
       setError(result.message ?? 'Неверный код верификации');
       return;

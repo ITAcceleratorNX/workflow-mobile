@@ -44,7 +44,8 @@ export default function RootLayout() {
                   <Stack screenOptions={{ headerShown: false }}>
                     <Stack.Screen name="index" />
                     <Stack.Screen name="login/index" />
-                    <Stack.Screen name="register/index" />
+                    <Stack.Screen name="register" />
+                    <Stack.Screen name="i/[code]" />
                     <Stack.Screen name="reset-password/index" />
                     <Stack.Screen name="privacy/index" />
                     <Stack.Screen name="(tabs)" />

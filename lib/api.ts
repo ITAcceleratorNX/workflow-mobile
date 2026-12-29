@@ -197,19 +197,6 @@ export interface Company {
   created_at?: string;
 }
 
-export interface CreateRegistrationRequestBody {
-  phone: string;
-  full_name: string;
-  office_id: number;
-  role: 'client' | 'executor';
-  password: string;
-  service_category_id?: number;
-  /** Существующая компания внутри выбранного офиса (только для роли client). */
-  company_id?: number;
-  /** Произвольное название компании при выборе варианта «Другое» (только для роли client). */
-  company_other_name?: string;
-}
-
 // ==================== Offices ====================
 
 export async function getOffices(): Promise<Office[]> {
@@ -348,17 +335,6 @@ export async function deleteOfficeCompany(
 }
 
 // ==================== Service categories ====================
-
-export async function getServiceCategoriesPublic(
-  officeId: number
-): Promise<ServiceCategory[]> {
-  const result = await request<ServiceCategory[] | ServiceCategory>(
-    `/service-categories/public?office_id=${officeId}`
-  );
-  if (!result.ok) return [];
-  const data = result.data;
-  return Array.isArray(data) ? data : [data];
-}
 
 function serviceCategoriesOfficeQuery(officeId?: number): string {
   return officeId != null ? `?office_id=${officeId}` : '';
@@ -591,19 +567,6 @@ export async function deleteSubcategory(
   );
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true };
-}
-
-// ==================== Registration ====================
-
-export async function createRegistrationRequest(
-  body: CreateRegistrationRequestBody
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const result = await request<unknown>('/registration-requests', {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-  if (result.ok) return { ok: true };
-  return { ok: false, error: result.error };
 }
 
 // ==================== Request groups (заявки) ====================

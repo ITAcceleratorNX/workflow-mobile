@@ -60,6 +60,8 @@ const LISTED_AT: Readonly<Record<string, string>> = {
   '/admin-worker/survey-results': '/admin-worker/surveys',
   '/client/surveys': '/client/news',
   '/client/teams': '/client/tasks',
+  // Приглашение в БЦ: списка у них нет, открывается главный экран.
+  '/i': '/',
 };
 
 /**

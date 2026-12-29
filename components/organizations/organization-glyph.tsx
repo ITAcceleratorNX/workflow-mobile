@@ -1,8 +1,7 @@
-import Svg, { G, Path } from 'react-native-svg';
+import { LineGlyph, type LineGlyphShape } from '@/components/ui';
 
 const circle = (x: number, y: number, r: number) => `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0`;
 
-/** Контуры из макета: сторона квадрата, толщина линии и пути со сдвигом от его угла. */
 const GLYPHS = {
   back: { box: 16, width: 1.7, paths: [[5, 3, 'M 5 0 L 0 5 L 5 10']] },
   forward: { box: 16, width: 1.7, paths: [[6, 3, 'M 0 0 L 5 5 L 0 10']] },
@@ -43,7 +42,7 @@ const GLYPHS = {
     width: 1.2,
     paths: [[1.33, 2.67, `M 0 11.33 L 0 10 C 0 8.22 1.55 7.33 4.66 7.33 C 7.77 7.33 9.33 8.22 9.33 10 L 9.33 11.33 M 10 0 C 12.66 1.77 12.66 3.55 10 5.33 M 10.66 7.33 C 12.44 7.77 13.33 9.11 13.33 11.33 ${circle(4.66, 2.67, 2.67)}`]],
   },
-} as const satisfies Record<string, { box: number; width: number; paths: readonly (readonly [number, number, string])[] }>;
+} as const satisfies Record<string, LineGlyphShape>;
 
 interface OrganizationGlyphProps {
   name: keyof typeof GLYPHS;
@@ -53,27 +52,6 @@ interface OrganizationGlyphProps {
 }
 
 /** Значок раздела «Организации»: в наборе MaterialIcons таких линий нет. */
-export function OrganizationGlyph({ name, color, size }: OrganizationGlyphProps) {
-  const { box, width, paths } = GLYPHS[name];
-  const side = size ?? box;
-  return (
-    <Svg
-      width={side}
-      height={side}
-      viewBox={`0 0 ${box} ${box}`}
-      fill="none"
-      stroke={color}
-      strokeWidth={width}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      // Рядом с длинной подписью сокращается она, а не знак.
-      style={{ flexShrink: 0 }}
-    >
-      {paths.map(([x, y, d]) => (
-        <G key={d} transform={`translate(${x} ${y})`}>
-          <Path d={d} />
-        </G>
-      ))}
-    </Svg>
-  );
+export function OrganizationGlyph({ name, ...look }: OrganizationGlyphProps) {
+  return <LineGlyph shape={GLYPHS[name]} {...look} />;
 }
